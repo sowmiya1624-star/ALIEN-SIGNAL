@@ -50,12 +50,20 @@ const decoderButtons = ALIEN_SYMBOLS.map((item, idx) => ({
 let time = 0;
 
 function generateStaticObstacles() {
-    // Beginner-friendly static interference blocks for Level 1
-    gameState.staticObstacles = [
-        { x: 280, y: 235, w: 120, h: 22 },
-        { x: 560, y: 235, w: 120, h: 22 },
-        { x: 410, y: 315, w: 140, h: 22 }
-    ];
+    if (gameState.currentLevel === 1) {
+        gameState.staticObstacles = [
+            { x: 280, y: 235, w: 120, h: 22, vx: 0 },
+            { x: 560, y: 235, w: 120, h: 22, vx: 0 },
+            { x: 410, y: 315, w: 140, h: 22, vx: 0 }
+        ];
+    } else {
+        // Level 2+: Dual-layer moving communication interference hazards
+        gameState.staticObstacles = [
+            { x: 200, y: 220, w: 130, h: 22, vx: 2.2 },
+            { x: 600, y: 265, w: 130, h: 22, vx: -2.4 },
+            { x: 380, y: 315, w: 150, h: 22, vx: 1.8 }
+        ];
+    }
 }
 
 function generateSignalSequence(length = 3) {
@@ -68,7 +76,12 @@ function generateSignalSequence(length = 3) {
     gameState.phase = 'decode';
     gameState.signalActive = true;
     gameState.signalPacketY = 95;
-    gameState.routePacket = { x: canvas.width / 2, y: 175, radius: 11, speedY: 1.9 };
+    gameState.routePacket = {
+        x: canvas.width / 2,
+        y: 175,
+        radius: 11,
+        speedY: gameState.currentLevel >= 2 ? 2.3 : 1.9
+    };
     generateStaticObstacles();
 }
 
@@ -88,7 +101,12 @@ function handleSymbolInput(symbolIndex) {
 
         if (gameState.playerProgress >= gameState.signalSequence.length) {
             gameState.phase = 'route';
-            gameState.routePacket = { x: canvas.width / 2, y: 175, radius: 11, speedY: 1.9 };
+            gameState.routePacket = {
+        x: canvas.width / 2,
+        y: 175,
+        radius: 11,
+        speedY: gameState.currentLevel >= 2 ? 2.3 : 1.9
+    };
             setFeedback('STEP 2: GUIDE SIGNAL TO DISH (← / →)', '#4ade80');
         }
     } else {
@@ -217,7 +235,19 @@ function drawAlienSignals() {
 }
 
 function updateRoutePhase() {
-    if (gameState.screen !== 'playing' || gameState.phase !== 'route') return;
+    if (gameState.screen !== 'playing') return;
+
+    // Move dynamic hazards in Level 2+
+    for (const obs of gameState.staticObstacles) {
+        if (obs.vx) {
+            obs.x += obs.vx;
+            if (obs.x <= 30 || obs.x + obs.w >= canvas.width - 30) {
+                obs.vx *= -1;
+            }
+        }
+    }
+
+    if (gameState.phase !== 'route') return;
 
     const pkt = gameState.routePacket;
     const moveSpeed = 4.2;
@@ -517,6 +547,7 @@ function setupMenu() {
         gameState.screen = 'playing';
         gameState.score = 0;
         gameState.decodedCount = 0;
+        gameState.targetDecoded = levelNumber === 1 ? 3 : 4;
         gameState.integrity = 3;
         gameState.feedbackTimer = 0;
         generateSignalSequence(Math.min(3 + Math.floor(levelNumber / 2), 5));
