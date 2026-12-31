@@ -427,7 +427,12 @@ function drawGameplayUI() {
 
         ctx.fillStyle = isDecoded ? '#4ade80' : sym.color;
         ctx.font = 'bold 18px "Segoe UI", sans-serif';
+        const prevAlpha = ctx.globalAlpha;
+        if (gameState.currentLevel >= 3 && !isDecoded) {
+            ctx.globalAlpha = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(time * 0.08 + i));
+        }
         ctx.fillText(sym.symbol, x, y + 6);
+        ctx.globalAlpha = prevAlpha;
     });
 
     // Signal Clue (hidden in Level 3+ for encrypted decoding)
