@@ -41,14 +41,45 @@
 
             <!-- How to Play Overlay -->
             <section class="ui-overlay hidden" id="howToPanel">
-                <div class="menu-card panel-wide">
-                    <h2 class="panel-title">How to Play</h2>
-                    <ul class="info-list">
-                        <li><strong>Receive Signal:</strong> Watch incoming alien symbol sequences and frequency waves.</li>
-                        <li><strong>Decode Accurately:</strong> Match the correct alien symbols before the transmission window closes.</li>
-                        <li><strong>Avoid Interference:</strong> Dodge solar flares, static bursts, and corrupted packets.</li>
-                        <li><strong>Progress:</strong> Complete all 4 space sectors with increasing signal speed and interference.</li>
-                    </ul>
+                <div class="menu-card panel-wide panel-scrollable">
+                    <h2 class="panel-title">How to Play &amp; Controls</h2>
+                    <div class="howto-grid">
+                        <div class="howto-item">
+                            <h3>1. Receive Alien Signals</h3>
+                            <p>Monitor the orbital receiver dish as encrypted alien transmissions arrive from deep space.</p>
+                        </div>
+                        <div class="howto-item">
+                            <h3>2. Identify Signal Patterns</h3>
+                            <p>Observe the sequence of neon symbols, colors, and frequency pulses shown in the signal stream.</p>
+                        </div>
+                        <div class="howto-item">
+                            <h3>3. Decode the Message</h3>
+                            <p>Select or input the matching symbols in order before the transmission window expires.</p>
+                        </div>
+                        <div class="howto-item">
+                            <h3>4. Avoid Interference</h3>
+                            <p>Dodge or filter out red static bursts, solar flares, and corrupted packets that disrupt decoding.</p>
+                        </div>
+                        <div class="howto-item">
+                            <h3>5. Scoring System</h3>
+                            <p>Earn points for each decoded signal, streak bonuses for consecutive matches, and time bonuses.</p>
+                        </div>
+                        <div class="howto-item">
+                            <h3>6. Complete Each Level</h3>
+                            <p>Reach the target decoded signals for the sector before signal integrity drops to zero.</p>
+                        </div>
+                    </div>
+
+                    <div class="controls-box">
+                        <h3>Keyboard &amp; Mouse Controls</h3>
+                        <div class="controls-list">
+                            <span><kbd>Mouse Click</kbd> Select alien symbols &amp; menu buttons</span>
+                            <span><kbd>1</kbd> – <kbd>4</kbd> Quick-select signal channels</span>
+                            <span><kbd>Space</kbd> Pulse shield / clear static interference</span>
+                            <span><kbd>P</kbd> or <kbd>Esc</kbd> Pause / return to terminal</span>
+                        </div>
+                    </div>
+
                     <button class="neon-btn neon-btn-cyan back-btn" data-back type="button">Back to Menu</button>
                 </div>
             </section>
