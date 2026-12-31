@@ -63,13 +63,22 @@ function generateStaticObstacles() {
             { x: 600, y: 265, w: 130, h: 22, vx: -2.4 },
             { x: 380, y: 315, w: 150, h: 22, vx: 1.8 }
         ];
-    } else {
-        // Level 3+: Mixed static + fast moving interference zones
+    } else if (gameState.currentLevel === 3) {
+        // Level 3: Mixed static + fast moving interference zones
         gameState.staticObstacles = [
             { x: 160, y: 210, w: 140, h: 22, vx: 3.0 },
             { x: 620, y: 245, w: 140, h: 22, vx: -3.2 },
             { x: 400, y: 285, w: 160, h: 22, vx: 0 },
             { x: 260, y: 325, w: 130, h: 22, vx: 2.6 }
+        ];
+    } else {
+        // Level 4: Final Void Horizon — 5-layer advanced interference
+        gameState.staticObstacles = [
+            { x: 140, y: 205, w: 130, h: 20, vx: 3.4 },
+            { x: 640, y: 235, w: 130, h: 20, vx: -3.6 },
+            { x: 390, y: 268, w: 160, h: 20, vx: 0 },
+            { x: 220, y: 300, w: 140, h: 20, vx: 3.2 },
+            { x: 520, y: 332, w: 140, h: 20, vx: -3.0 }
         ];
     }
 }
@@ -88,7 +97,7 @@ function generateSignalSequence(length = 3) {
         x: canvas.width / 2,
         y: 175,
         radius: 11,
-        speedY: gameState.currentLevel >= 2 ? 2.3 : 1.9
+        speedY: gameState.currentLevel >= 4 ? 2.6 : gameState.currentLevel >= 2 ? 2.3 : 1.9
     };
     generateStaticObstacles();
 }
@@ -113,7 +122,7 @@ function handleSymbolInput(symbolIndex) {
         x: canvas.width / 2,
         y: 175,
         radius: 11,
-        speedY: gameState.currentLevel >= 2 ? 2.3 : 1.9
+        speedY: gameState.currentLevel >= 4 ? 2.6 : gameState.currentLevel >= 2 ? 2.3 : 1.9
     };
             setFeedback('STEP 2: GUIDE SIGNAL TO DISH (← / →)', '#4ade80');
         }
@@ -361,9 +370,12 @@ function drawGameplayUI() {
         ctx.stroke();
 
         ctx.fillStyle = accent;
-        ctx.font = 'bold 26px "Segoe UI", sans-serif';
+        ctx.font = 'bold 24px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(isWin ? `LEVEL ${gameState.currentLevel} COMPLETE!` : 'TRANSMISSION FAILED', cx, 228);
+        const winTitle = gameState.currentLevel === 4
+            ? 'ALIEN CONTACT ESTABLISHED!'
+            : `LEVEL ${gameState.currentLevel} COMPLETE!`;
+        ctx.fillText(isWin ? winTitle : 'TRANSMISSION FAILED', cx, 228);
 
         ctx.fillStyle = '#e2e8f0';
         ctx.font = '16px "Segoe UI", sans-serif';
@@ -584,7 +596,7 @@ function setupMenu() {
         gameState.screen = 'playing';
         gameState.score = 0;
         gameState.decodedCount = 0;
-        gameState.targetDecoded = levelNumber === 1 ? 3 : levelNumber === 2 ? 4 : 5;
+        gameState.targetDecoded = levelNumber === 1 ? 3 : levelNumber === 2 ? 4 : levelNumber === 3 ? 5 : 6;
         gameState.integrity = 3;
         gameState.feedbackTimer = 0;
         generateSignalSequence(Math.min(3 + Math.floor(levelNumber / 2), 5));
