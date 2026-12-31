@@ -4,24 +4,44 @@ const ctx = canvas.getContext('2d');
 const FINAL_MESSAGE_WORDS = ['PEACE', 'ACROSS', 'THE', 'COSMOS', 'WE', 'UNITE'];
 const FINAL_FRAGMENT_OPTIONS = ['COSMOS', 'PEACE', 'UNITE', 'THE', 'ACROSS', 'WE'];
 const PROGRESS_STORAGE_KEY = 'alienSignalCompletedLevels';
+const LEVEL_TIME_LIMITS = [0, 180, 175, 165, 240];
 
-function loadCompletedLevels() {
+function loadSavedProgress() {
     try {
         const savedProgress = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
-        if (savedProgress === null) return new Set();
+        if (savedProgress === null) {
+            return { completedLevels: [], bestScores: {}, soundEnabled: true };
+        }
 
         const parsedProgress = JSON.parse(savedProgress);
-        if (!Array.isArray(parsedProgress)) {
-            throw new TypeError('Saved level progress must be an array.');
+        const progress = Array.isArray(parsedProgress)
+            ? { completedLevels: parsedProgress }
+            : parsedProgress;
+        if (!progress || typeof progress !== 'object') {
+            throw new TypeError('Saved game progress must be an object.');
         }
-        return new Set(parsedProgress.filter((level) => Number.isInteger(level) && level >= 1 && level <= 4));
+        return {
+            completedLevels: Array.isArray(progress.completedLevels)
+                ? progress.completedLevels.filter((level) => Number.isInteger(level) && level >= 1 && level <= 4)
+                : [],
+            bestScores: progress.bestScores && typeof progress.bestScores === 'object'
+                ? progress.bestScores
+                : {},
+            soundEnabled: typeof progress.soundEnabled === 'boolean' ? progress.soundEnabled : true
+        };
     } catch (error) {
-        console.error('Unable to load saved level progress.', error);
-        return new Set();
+        console.error('Unable to load saved game progress.', error);
+        return { completedLevels: [], bestScores: {}, soundEnabled: true };
     }
 }
 
-const completedLevels = loadCompletedLevels();
+const savedProgress = loadSavedProgress();
+const completedLevels = new Set(savedProgress.completedLevels);
+const bestScores = new Map(
+    Object.entries(savedProgress.bestScores)
+        .map(([level, score]) => [Number(level), Number(score)])
+        .filter(([level, score]) => Number.isInteger(level) && level >= 1 && level <= 4 && Number.isFinite(score) && score >= 0)
+);
 
 function getHighestUnlockedLevel() {
     let highestUnlocked = 1;
@@ -42,6 +62,8 @@ function refreshLevelProgressUI() {
         status.textContent = isCompleted
             ? 'COMPLETED · REPLAY'
             : card.disabled ? 'LOCKED' : 'AVAILABLE';
+        const bestScore = card.querySelector('[data-level-best]');
+        bestScore.textContent = bestScores.has(level) ? `BEST SCORE: ${bestScores.get(level)}` : 'BEST SCORE: —';
     });
 
     const nextLevelButton = document.getElementById('btnNextLevel');
@@ -58,12 +80,25 @@ function completeCurrentLevel() {
     gameState.screen = 'levelComplete';
     gameState.signalActive = false;
     completedLevels.add(gameState.currentLevel);
-    try {
-        window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify([...completedLevels]));
-    } catch (error) {
-        console.error('Unable to save level progress.', error);
-    }
+    bestScores.set(gameState.currentLevel, Math.max(bestScores.get(gameState.currentLevel) || 0, gameState.levelScore));
+    saveProgress();
+    stopBackgroundMusic();
+    playTone(740, 0.2, 'sine');
+    playTone(980, 0.26, 'sine', 0.035);
     refreshLevelProgressUI();
+}
+
+function saveProgress() {
+    try {
+        const progress = {
+            completedLevels: [...completedLevels],
+            bestScores: Object.fromEntries(bestScores),
+            soundEnabled: gameState.soundEnabled
+        };
+        window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
+    } catch (error) {
+        console.error('Unable to save game progress.', error);
+    }
 }
 
 const ALIEN_SYMBOLS = [
@@ -76,12 +111,19 @@ const ALIEN_SYMBOLS = [
 const gameState = {
     screen: 'menu', // 'menu' | 'playing' | 'levelComplete' | 'levelFailed'
     currentLevel: 1,
-    soundEnabled: true,
+    soundEnabled: savedProgress.soundEnabled,
     score: 0,
+    levelScore: 0,
+    levelStartingScore: 0,
     decodedCount: 0,
     targetDecoded: 3,
     integrity: 3,
     maxIntegrity: 3,
+    mistakes: 0,
+    signalMistakes: 0,
+    timeRemaining: LEVEL_TIME_LIMITS[1],
+    objective: '',
+    failureReason: '',
     phase: 'decode', // 'decode' | 'route' | 'reconstruct'
     signalSequence: [],
     cipherShift: 0,
@@ -97,6 +139,9 @@ const gameState = {
     feedbackColor: '#22d3ee',
     feedbackTimer: 0
 };
+
+let audioContext = null;
+let backgroundOscillators = [];
 
 const stars = Array.from({ length: 140 }, () => ({
     x: Math.random() * canvas.width,
