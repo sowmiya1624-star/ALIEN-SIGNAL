@@ -225,7 +225,7 @@ function registerMistake(reason) {
     gameState.interruptionTimer = 18;
     playTone(150, 0.18, 'sawtooth', 0.035);
     if (gameState.integrity <= 0) {
-        failCurrentLevel(reason);
+        failCurrentLevel(`${reason} — INTEGRITY EXHAUSTED`);
         return false;
     }
     setFeedback(`${reason} — ${gameState.integrity} INTEGRITY LEFT`, '#f87171');
@@ -1040,11 +1040,14 @@ function setupMenu() {
         gameState.continueCampaign = false;
         gameState.levelScore = 0;
         gameState.levelStartingScore = gameState.score;
+        gameState.keysPressed = {};
         gameState.decodedCount = 0;
         gameState.targetDecoded = levelNumber === 1 ? 3 : levelNumber === 2 ? 4 : levelNumber === 3 ? 5 : 6;
         gameState.maxIntegrity = levelNumber === 4 ? 5 : 3;
         gameState.integrity = gameState.maxIntegrity;
         gameState.mistakes = 0;
+        gameState.interruptionTimer = 0;
+        gameState.feedbackText = '';
         gameState.failureReason = '';
         gameState.timeRemaining = LEVEL_TIME_LIMITS[levelNumber];
         gameState.reconstructionProgress = 0;
