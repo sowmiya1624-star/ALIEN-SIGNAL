@@ -57,12 +57,19 @@ function generateStaticObstacles() {
             { x: 560, y: 235, w: 120, h: 22, vx: 0 },
             { x: 410, y: 315, w: 140, h: 22, vx: 0 }
         ];
-    } else {
-        // Level 2+: Dual-layer moving communication interference hazards
+    } else if (gameState.currentLevel === 2) {
         gameState.staticObstacles = [
             { x: 200, y: 220, w: 130, h: 22, vx: 2.2 },
             { x: 600, y: 265, w: 130, h: 22, vx: -2.4 },
             { x: 380, y: 315, w: 150, h: 22, vx: 1.8 }
+        ];
+    } else {
+        // Level 3+: Mixed static + fast moving interference zones
+        gameState.staticObstacles = [
+            { x: 160, y: 210, w: 140, h: 22, vx: 3.0 },
+            { x: 620, y: 245, w: 140, h: 22, vx: -3.2 },
+            { x: 400, y: 285, w: 160, h: 22, vx: 0 },
+            { x: 260, y: 325, w: 130, h: 22, vx: 2.6 }
         ];
     }
 }
@@ -112,6 +119,16 @@ function handleSymbolInput(symbolIndex) {
         }
     } else {
         gameState.playerProgress = 0;
+        if (gameState.currentLevel >= 3) {
+            gameState.integrity -= 1;
+            gameState.interruptionTimer = 15;
+            if (gameState.integrity <= 0) {
+                gameState.screen = 'levelFailed';
+                gameState.signalActive = false;
+                setFeedback('DECODING FAILED — INTEGRITY LOST', '#f87171');
+                return;
+            }
+        }
         setFeedback('SIGNAL MISMATCH — TRY AGAIN', '#f87171');
     }
 }
@@ -398,13 +415,19 @@ function drawGameplayUI() {
         ctx.fillText(sym.symbol, x, y + 6);
     });
 
-    // Signal Clue for beginners
-    const clueText = gameState.signalSequence
-        .map((idx) => ALIEN_SYMBOLS[idx].label)
-        .join('  •  ');
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = '11px "Segoe UI", sans-serif';
-    ctx.fillText(`CLUE: ${clueText}`, cx, 152);
+    // Signal Clue (hidden in Level 3+ for encrypted decoding)
+    if (gameState.currentLevel < 3) {
+        const clueText = gameState.signalSequence
+            .map((idx) => ALIEN_SYMBOLS[idx].label)
+            .join('  •  ');
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '11px "Segoe UI", sans-serif';
+        ctx.fillText(`CLUE: ${clueText}`, cx, 152);
+    } else {
+        ctx.fillStyle = '#f472b6';
+        ctx.font = 'bold 11px "Segoe UI", sans-serif';
+        ctx.fillText('ENCRYPTED TRANSMISSION — MATCH SYMBOLS DIRECTLY', cx, 152);
+    }
 
     // Static & moving communication obstacles with hazard animation
     for (const obs of gameState.staticObstacles) {
@@ -558,7 +581,7 @@ function setupMenu() {
         gameState.screen = 'playing';
         gameState.score = 0;
         gameState.decodedCount = 0;
-        gameState.targetDecoded = levelNumber === 1 ? 3 : 4;
+        gameState.targetDecoded = levelNumber === 1 ? 3 : levelNumber === 2 ? 4 : 5;
         gameState.integrity = 3;
         gameState.feedbackTimer = 0;
         generateSignalSequence(Math.min(3 + Math.floor(levelNumber / 2), 5));
