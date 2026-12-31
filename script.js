@@ -136,7 +136,7 @@ const gameState = {
     reconstructionProgress: 0,
     signalActive: false,
     signalPacketY: 90,
-    routePacket: { x: canvas.width / 2, y: 170, radius: 11, speedY: 2.0 },
+    routePackets: [],
     staticObstacles: [],
     keysPressed: {},
     interruptionTimer: 0,
@@ -326,12 +326,13 @@ function generateSignalSequence(length = 3) {
     gameState.cipherShift = gameState.currentLevel === 4 ? (gameState.decodedCount % 3) + 1 : 0;
     gameState.signalActive = true;
     gameState.signalPacketY = 95;
-    gameState.routePacket = {
-        x: canvas.width / 2,
+    const packetCount = gameState.currentLevel === 2 ? 2 : 1;
+    gameState.routePackets = Array.from({ length: packetCount }, (_, index) => ({
+        x: canvas.width / 2 + (packetCount === 2 ? (index === 0 ? -36 : 36) : 0),
         y: 175,
         radius: 11,
         speedY: gameState.currentLevel >= 4 ? 2.6 : gameState.currentLevel >= 2 ? 2.3 : 1.9
-    };
+    }));
     generateStaticObstacles();
     syncGameplayControls();
 }
@@ -357,12 +358,6 @@ function handleSymbolInput(symbolIndex) {
 
         if (gameState.playerProgress >= gameState.signalSequence.length) {
             gameState.phase = 'route';
-            gameState.routePacket = {
-                x: canvas.width / 2,
-                y: 175,
-                radius: 11,
-                speedY: gameState.currentLevel >= 4 ? 2.6 : gameState.currentLevel >= 2 ? 2.3 : 1.9
-            };
             syncGameplayControls();
             setFeedback('STEP 2: GUIDE SIGNAL TO DISH (← / →)', '#4ade80');
         }
@@ -510,36 +505,39 @@ function updateRoutePhase(frameScale = 1) {
 
     if (gameState.phase !== 'route') return;
 
-    const pkt = gameState.routePacket;
+    const packets = gameState.routePackets;
     const moveSpeed = 4.2 * frameScale;
 
-    if (gameState.keysPressed['ArrowLeft'] || gameState.keysPressed['a'] || gameState.keysPressed['A']) {
-        pkt.x -= moveSpeed;
-    }
-    if (gameState.keysPressed['ArrowRight'] || gameState.keysPressed['d'] || gameState.keysPressed['D']) {
-        pkt.x += moveSpeed;
-    }
+    packets.forEach((pkt) => {
+        if (gameState.keysPressed['ArrowLeft'] || gameState.keysPressed['a'] || gameState.keysPressed['A']) {
+            pkt.x -= moveSpeed;
+        }
+        if (gameState.keysPressed['ArrowRight'] || gameState.keysPressed['d'] || gameState.keysPressed['D']) {
+            pkt.x += moveSpeed;
+        }
+        pkt.x = Math.max(40, Math.min(canvas.width - 40, pkt.x));
+        pkt.y += pkt.speedY * frameScale;
+    });
 
-    pkt.x = Math.max(40, Math.min(canvas.width - 40, pkt.x));
-    pkt.y += pkt.speedY * frameScale;
-
-    // Check collision with static communication obstacles
-    for (const obs of gameState.staticObstacles) {
+    const collision = packets.some((pkt) => gameState.staticObstacles.some((obs) => {
         const nearestX = Math.max(obs.x, Math.min(pkt.x, obs.x + obs.w));
         const nearestY = Math.max(obs.y, Math.min(pkt.y, obs.y + obs.h));
         const dx = pkt.x - nearestX;
         const dy = pkt.y - nearestY;
-        if (dx * dx + dy * dy <= pkt.radius * pkt.radius) {
-            if (!registerMistake('INTERFERENCE HIT')) return;
-            pkt.x = canvas.width / 2;
+        return dx * dx + dy * dy <= pkt.radius * pkt.radius;
+    }));
+    if (collision) {
+        if (!registerMistake('INTERFERENCE HIT')) return;
+        packets.forEach((pkt, index) => {
+            pkt.x = canvas.width / 2 + (packets.length === 2 ? (index === 0 ? -36 : 36) : 0);
             pkt.y = 175;
-            return;
-        }
+        });
+        return;
     }
 
     // Reached communication dish
-    if (pkt.y >= canvas.height - 205) {
-        awardPoints(150 * gameState.currentLevel);
+    if (packets.every((pkt) => pkt.y >= canvas.height - 205)) {
+        awardPoints(150 * gameState.currentLevel * packets.length);
         if (gameState.signalMistakes === 0) {
             awardPoints(100 * gameState.currentLevel);
             setFeedback('CLEAN DELIVERY — ACCURACY BONUS', '#4ade80');
@@ -557,7 +555,10 @@ function updateRoutePhase(frameScale = 1) {
                 completeCurrentLevel();
             }
         } else {
-            setFeedback('SIGNAL DELIVERED! NEXT TRANSMISSION', '#4ade80');
+            setFeedback(
+                packets.length === 2 ? 'BOTH SIGNALS DELIVERED! NEXT TRANSMISSION' : 'SIGNAL DELIVERED! NEXT TRANSMISSION',
+                '#4ade80'
+            );
             generateSignalSequence(Math.min(3 + Math.floor(gameState.currentLevel / 2), 5));
         }
     }
