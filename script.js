@@ -398,7 +398,10 @@ function drawGameplayUI() {
     const startX = cx - ((seqLen - 1) * 60) / 2;
     gameState.signalSequence.forEach((symIdx, i) => {
         const sym = ALIEN_SYMBOLS[symIdx];
-        const x = startX + i * 60;
+        const jitterX = (gameState.currentLevel >= 3 && i >= gameState.playerProgress)
+            ? Math.sin(time * 0.25 + i * 2) * 1.8
+            : 0;
+        const x = startX + i * 60 + jitterX;
         const y = 122;
         const isDecoded = i < gameState.playerProgress;
 
