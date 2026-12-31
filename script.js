@@ -238,7 +238,7 @@ function syncGameplayControls() {
     document.getElementById('btnPause').classList.toggle('hidden', !active);
     document.getElementById('btnSteerLeft').classList.toggle('hidden', !routeActive);
     document.getElementById('btnSteerRight').classList.toggle('hidden', !routeActive);
-    if (!active) {
+    if (gameState.screen !== 'paused') {
         document.getElementById('pausePanel').classList.add('hidden');
     }
 }
@@ -249,7 +249,11 @@ function getMissionObjective() {
             ? `DECRYPT SIGNAL ${gameState.decodedCount + 1} / ${gameState.targetDecoded}: SHIFT BACK THE DISPLAYED KEY`
             : `DECODE SIGNAL ${gameState.decodedCount + 1} / ${gameState.targetDecoded} IN THE DISPLAYED ORDER`;
     }
-    if (gameState.phase === 'route') return 'STEER THE PACKET AROUND RED HAZARDS TO THE RECEIVER';
+    if (gameState.phase === 'route') {
+        return gameState.currentLevel === 2
+            ? 'STEER BOTH PACKETS AROUND RED HAZARDS TO THE RECEIVER'
+            : 'STEER THE PACKET AROUND RED HAZARDS TO THE RECEIVER';
+    }
     return 'REBUILD THE FINAL MESSAGE BY SELECTING FRAGMENTS IN TRANSMISSION ORDER';
 }
 
@@ -775,13 +779,20 @@ function drawGameplayUI() {
 
     // Animated signal packet (Step 2 routing)
     if (gameState.phase === 'route') {
-        const pkt = gameState.routePacket;
-        ctx.fillStyle = '#4ade80';
-        ctx.shadowColor = '#4ade80';
-        ctx.shadowBlur = 14;
-        ctx.beginPath();
-        ctx.arc(pkt.x, pkt.y, pkt.radius, 0, Math.PI * 2);
-        ctx.fill();
+        gameState.routePackets.forEach((pkt) => {
+            ctx.strokeStyle = 'rgba(74, 222, 128, 0.35)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(pkt.x, pkt.y - 18);
+            ctx.lineTo(pkt.x, pkt.y - 5);
+            ctx.stroke();
+            ctx.fillStyle = '#4ade80';
+            ctx.shadowColor = '#4ade80';
+            ctx.shadowBlur = 14;
+            ctx.beginPath();
+            ctx.arc(pkt.x, pkt.y, pkt.radius, 0, Math.PI * 2);
+            ctx.fill();
+        });
         ctx.shadowBlur = 0;
     }
 
