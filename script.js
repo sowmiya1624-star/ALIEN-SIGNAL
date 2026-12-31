@@ -1,6 +1,8 @@
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
+const FINAL_MESSAGE_WORDS = ['PEACE', 'ACROSS', 'THE', 'COSMOS', 'WE', 'UNITE'];
+
 const ALIEN_SYMBOLS = [
     { id: 0, symbol: '◈', label: 'ALPHA', color: '#22d3ee', key: '1' },
     { id: 1, symbol: '⬡', label: 'BETA',  color: '#a855f7', key: '2' },
@@ -381,9 +383,15 @@ function drawGameplayUI() {
         ctx.font = '16px "Segoe UI", sans-serif';
         ctx.fillText(`Score: ${gameState.score}`, cx, 266);
 
+        if (isWin && gameState.currentLevel === 4) {
+            ctx.fillStyle = '#22d3ee';
+            ctx.font = 'bold 13px "Segoe UI", sans-serif';
+            ctx.fillText(`MESSAGE: "${FINAL_MESSAGE_WORDS.join(' ')}"`, cx, 290);
+        }
+
         ctx.fillStyle = '#94a3b8';
         ctx.font = '14px "Segoe UI", sans-serif';
-        ctx.fillText('Press [R] or click anywhere to Retry Level', cx, 306);
+        ctx.fillText('Press [R] or click anywhere to Retry Level', cx, 322);
         ctx.restore();
         return;
     }
@@ -443,6 +451,11 @@ function drawGameplayUI() {
         ctx.fillStyle = '#38bdf8';
         ctx.font = '11px "Segoe UI", sans-serif';
         ctx.fillText(`CLUE: ${clueText}`, cx, 152);
+    } else if (gameState.currentLevel === 4) {
+        const words = FINAL_MESSAGE_WORDS.slice(0, gameState.decodedCount).join(' ') || '...';
+        ctx.fillStyle = '#22d3ee';
+        ctx.font = 'bold 11px "Segoe UI", sans-serif';
+        ctx.fillText(`RECONSTRUCTED: ${words}`, cx, 152);
     } else {
         ctx.fillStyle = '#f472b6';
         ctx.font = 'bold 11px "Segoe UI", sans-serif';
