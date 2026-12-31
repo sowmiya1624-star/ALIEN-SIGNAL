@@ -3,6 +3,68 @@ const ctx = canvas.getContext('2d');
 
 const FINAL_MESSAGE_WORDS = ['PEACE', 'ACROSS', 'THE', 'COSMOS', 'WE', 'UNITE'];
 const FINAL_FRAGMENT_OPTIONS = ['COSMOS', 'PEACE', 'UNITE', 'THE', 'ACROSS', 'WE'];
+const PROGRESS_STORAGE_KEY = 'alienSignalCompletedLevels';
+
+function loadCompletedLevels() {
+    try {
+        const savedProgress = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
+        if (savedProgress === null) return new Set();
+
+        const parsedProgress = JSON.parse(savedProgress);
+        if (!Array.isArray(parsedProgress)) {
+            throw new TypeError('Saved level progress must be an array.');
+        }
+        return new Set(parsedProgress.filter((level) => Number.isInteger(level) && level >= 1 && level <= 4));
+    } catch (error) {
+        console.error('Unable to load saved level progress.', error);
+        return new Set();
+    }
+}
+
+const completedLevels = loadCompletedLevels();
+
+function getHighestUnlockedLevel() {
+    let highestUnlocked = 1;
+    while (highestUnlocked < 4 && completedLevels.has(highestUnlocked)) {
+        highestUnlocked += 1;
+    }
+    return highestUnlocked;
+}
+
+function refreshLevelProgressUI() {
+    const highestUnlocked = getHighestUnlockedLevel();
+    document.querySelectorAll('.level-card').forEach((card) => {
+        const level = Number(card.dataset.level);
+        const isCompleted = completedLevels.has(level);
+        card.disabled = level > highestUnlocked;
+        card.classList.toggle('is-completed', isCompleted);
+        const status = card.querySelector('[data-level-status]');
+        status.textContent = isCompleted
+            ? 'COMPLETED · REPLAY'
+            : card.disabled ? 'LOCKED' : 'AVAILABLE';
+    });
+
+    const nextLevelButton = document.getElementById('btnNextLevel');
+    const hasNextLevel = gameState.screen === 'levelComplete' &&
+        gameState.currentLevel < 4 &&
+        highestUnlocked > gameState.currentLevel;
+    nextLevelButton.classList.toggle('hidden', !hasNextLevel);
+    if (hasNextLevel) {
+        nextLevelButton.textContent = `LEVEL ${gameState.currentLevel + 1} — CONTINUE`;
+    }
+}
+
+function completeCurrentLevel() {
+    gameState.screen = 'levelComplete';
+    gameState.signalActive = false;
+    completedLevels.add(gameState.currentLevel);
+    try {
+        window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify([...completedLevels]));
+    } catch (error) {
+        console.error('Unable to save level progress.', error);
+    }
+    refreshLevelProgressUI();
+}
 
 const ALIEN_SYMBOLS = [
     { id: 0, symbol: '◈', label: 'ALPHA', color: '#22d3ee', key: '1' },
@@ -20,7 +82,7 @@ const gameState = {
     targetDecoded: 3,
     integrity: 3,
     maxIntegrity: 3,
-    phase: 'decode', // 'decode' | 'route'
+    phase: 'decode', // 'decode' | 'route' | 'reconstruct'
     signalSequence: [],
     cipherShift: 0,
     playerProgress: 0,
@@ -330,8 +392,7 @@ function updateRoutePhase() {
                 gameState.staticObstacles = [];
                 setFeedback('FINAL STAGE: REBUILD THE MESSAGE IN TRANSMISSION ORDER', '#22d3ee');
             } else {
-                gameState.screen = 'levelComplete';
-                gameState.signalActive = false;
+                completeCurrentLevel();
             }
         } else {
             setFeedback('SIGNAL DELIVERED! NEXT TRANSMISSION', '#4ade80');
@@ -386,7 +447,7 @@ function drawGameplayUI() {
         ctx.font = 'bold 24px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         const winTitle = gameState.currentLevel === 4
-            ? 'ALIEN CONTACT ESTABLISHED!'
+            ? 'FINAL VICTORY!'
             : `LEVEL ${gameState.currentLevel} COMPLETE!`;
         ctx.fillText(isWin ? winTitle : 'TRANSMISSION FAILED', cx, 228);
 
@@ -402,14 +463,19 @@ function drawGameplayUI() {
 
         ctx.fillStyle = '#94a3b8';
         ctx.font = '14px "Segoe UI", sans-serif';
-        ctx.fillText(isWin ? 'Press [R] or click anywhere to play again' : 'Press [R] or click anywhere to Retry Level', cx, 322);
+        const completionPrompt = isWin
+            ? gameState.currentLevel === 4
+                ? 'All sectors complete! Use MAIN MENU to replay any level.'
+                : `Level ${gameState.currentLevel + 1} unlocked — press [N] or choose Continue below.`
+            : 'Press [R] or click anywhere to Retry Level';
+        ctx.fillText(completionPrompt, cx, 322);
         ctx.restore();
         return;
     }
 
     // Alien Message Display + Signal Clue
     const seqLen = gameState.signalSequence.length;
-    const boxW = Math.max(320, seqLen * 68 + 60);
+    const boxW = gameState.phase === 'reconstruct' ? 900 : Math.max(320, seqLen * 68 + 60);
     ctx.fillStyle = 'rgba(9, 15, 34, 0.9)';
     ctx.strokeStyle = gameState.phase === 'decode' ? '#a855f7' : '#4ade80';
     ctx.lineWidth = 1.5;
@@ -443,29 +509,29 @@ function drawGameplayUI() {
         gameState.signalSequence.forEach((symIdx, i) => {
             const cipherSymbolIndex = (symIdx + gameState.cipherShift) % ALIEN_SYMBOLS.length;
             const sym = ALIEN_SYMBOLS[gameState.currentLevel === 4 ? cipherSymbolIndex : symIdx];
-        const jitterX = (gameState.currentLevel >= 3 && i >= gameState.playerProgress)
-            ? Math.sin(time * 0.25 + i * 2) * 1.8
-            : 0;
-        const x = startX + i * 60 + jitterX;
-        const y = 122;
-        const isDecoded = i < gameState.playerProgress;
+            const jitterX = (gameState.currentLevel >= 3 && i >= gameState.playerProgress)
+                ? Math.sin(time * 0.25 + i * 2) * 1.8
+                : 0;
+            const x = startX + i * 60 + jitterX;
+            const y = 122;
+            const isDecoded = i < gameState.playerProgress;
 
-        ctx.fillStyle = isDecoded ? 'rgba(74, 222, 128, 0.2)' : 'rgba(15, 23, 42, 0.9)';
-        ctx.strokeStyle = isDecoded ? '#4ade80' : sym.color;
-        ctx.lineWidth = isDecoded ? 2.5 : 1.5;
-        ctx.beginPath();
-        ctx.arc(x, y, 18, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+            ctx.fillStyle = isDecoded ? 'rgba(74, 222, 128, 0.2)' : 'rgba(15, 23, 42, 0.9)';
+            ctx.strokeStyle = isDecoded ? '#4ade80' : sym.color;
+            ctx.lineWidth = isDecoded ? 2.5 : 1.5;
+            ctx.beginPath();
+            ctx.arc(x, y, 18, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
 
-        ctx.fillStyle = isDecoded ? '#4ade80' : sym.color;
-        ctx.font = 'bold 18px "Segoe UI", sans-serif';
-        const prevAlpha = ctx.globalAlpha;
-        if (gameState.currentLevel >= 3 && !isDecoded) {
-            ctx.globalAlpha = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(time * 0.08 + i));
-        }
-        ctx.fillText(sym.symbol, x, y + 6);
-        ctx.globalAlpha = prevAlpha;
+            ctx.fillStyle = isDecoded ? '#4ade80' : sym.color;
+            ctx.font = 'bold 18px "Segoe UI", sans-serif';
+            const prevAlpha = ctx.globalAlpha;
+            if (gameState.currentLevel >= 3 && !isDecoded) {
+                ctx.globalAlpha = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(time * 0.08 + i));
+            }
+            ctx.fillText(sym.symbol, x, y + 6);
+            ctx.globalAlpha = prevAlpha;
         });
 
         if (gameState.currentLevel < 3) {
@@ -620,9 +686,8 @@ function setupControls() {
                     gameState.reconstructionProgress += 1;
                     setFeedback('FRAGMENT VERIFIED', '#4ade80');
                     if (gameState.reconstructionProgress === FINAL_MESSAGE_WORDS.length) {
-                        gameState.screen = 'levelComplete';
-                        gameState.signalActive = false;
                         gameState.score += 1000;
+                        completeCurrentLevel();
                     }
                 } else {
                     gameState.integrity -= 1;
@@ -660,6 +725,10 @@ function setupControls() {
             retryCurrentLevel();
             return;
         }
+        if (gameState.screen === 'levelComplete' && gameState.currentLevel < 4 && (e.key === 'n' || e.key === 'N')) {
+            document.getElementById('btnNextLevel').click();
+            return;
+        }
         if (gameState.screen !== 'playing' || gameState.phase !== 'decode') return;
         const keyNum = Number(e.key);
         if (keyNum >= 1 && keyNum <= 4) {
@@ -678,6 +747,7 @@ function setupMenu() {
     const levelPanel = document.getElementById('levelPanel');
     const aboutPanel = document.getElementById('aboutPanel');
     const btnReturnMenu = document.getElementById('btnReturnMenu');
+    const btnNextLevel = document.getElementById('btnNextLevel');
     const badgeSector = document.getElementById('badgeSector');
     const badgeStatus = document.getElementById('badgeStatus');
     const btnSound = document.getElementById('btnSound');
@@ -690,6 +760,8 @@ function setupMenu() {
     }
 
     function startLevel(levelNumber) {
+        if (!Number.isInteger(levelNumber) || levelNumber < 1 || levelNumber > getHighestUnlockedLevel()) return;
+
         gameState.currentLevel = levelNumber;
         gameState.screen = 'playing';
         gameState.score = 0;
@@ -705,10 +777,14 @@ function setupMenu() {
         btnReturnMenu.classList.remove('hidden');
         badgeSector.textContent = `SECTOR: LEVEL ${levelNumber}`;
         badgeStatus.textContent = 'LINK: ACTIVE';
+        refreshLevelProgressUI();
     }
 
     document.getElementById('btnPlay').addEventListener('click', () => startLevel(1));
-    document.getElementById('btnLevels').addEventListener('click', () => showOverlay(levelPanel));
+    document.getElementById('btnLevels').addEventListener('click', () => {
+        refreshLevelProgressUI();
+        showOverlay(levelPanel);
+    });
     document.getElementById('btnHowTo').addEventListener('click', () => showOverlay(howToPanel));
     document.getElementById('btnAbout').addEventListener('click', () => showOverlay(aboutPanel));
 
@@ -728,6 +804,8 @@ function setupMenu() {
         });
     });
 
+    btnNextLevel.addEventListener('click', () => startLevel(gameState.currentLevel + 1));
+
     btnReturnMenu.addEventListener('click', () => {
         gameState.screen = 'menu';
         gameState.signalActive = false;
@@ -736,6 +814,8 @@ function setupMenu() {
         badgeSector.textContent = 'SECTOR: ORION-7';
         badgeStatus.textContent = 'LINK: STANDBY';
     });
+
+    refreshLevelProgressUI();
 }
 
 window.addEventListener('DOMContentLoaded', () => {
