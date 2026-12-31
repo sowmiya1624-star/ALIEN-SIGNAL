@@ -328,6 +328,7 @@ function generateSignalSequence(length = 3) {
         speedY: gameState.currentLevel >= 4 ? 2.6 : gameState.currentLevel >= 2 ? 2.3 : 1.9
     };
     generateStaticObstacles();
+    syncGameplayControls();
 }
 
 function setFeedback(text, color) {
@@ -482,13 +483,13 @@ function drawAlienSignals() {
     ctx.restore();
 }
 
-function updateRoutePhase() {
+function updateRoutePhase(frameScale = 1) {
     if (gameState.screen !== 'playing') return;
 
     // Move dynamic hazards in Level 2+
     for (const obs of gameState.staticObstacles) {
         if (obs.vx) {
-            obs.x += obs.vx;
+            obs.x += obs.vx * frameScale;
             if (obs.x <= 30 || obs.x + obs.w >= canvas.width - 30) {
                 obs.vx *= -1;
             }
@@ -498,7 +499,7 @@ function updateRoutePhase() {
     if (gameState.phase !== 'route') return;
 
     const pkt = gameState.routePacket;
-    const moveSpeed = 4.2;
+    const moveSpeed = 4.2 * frameScale;
 
     if (gameState.keysPressed['ArrowLeft'] || gameState.keysPressed['a'] || gameState.keysPressed['A']) {
         pkt.x -= moveSpeed;
@@ -508,7 +509,7 @@ function updateRoutePhase() {
     }
 
     pkt.x = Math.max(40, Math.min(canvas.width - 40, pkt.x));
-    pkt.y += pkt.speedY;
+    pkt.y += pkt.speedY * frameScale;
 
     // Check collision with static communication obstacles
     for (const obs of gameState.staticObstacles) {
@@ -518,30 +519,28 @@ function updateRoutePhase() {
             pkt.y + pkt.radius > obs.y &&
             pkt.y - pkt.radius < obs.y + obs.h
         ) {
-            gameState.integrity -= 1;
-            gameState.interruptionTimer = 18;
-            if (gameState.integrity <= 0) {
-                gameState.screen = 'levelFailed';
-                gameState.signalActive = false;
-                setFeedback('SIGNAL LOST — INTERFERENCE CRITICAL', '#f87171');
-            } else {
-                setFeedback(`INTERFERENCE HIT! (${gameState.integrity} INTEGRITY LEFT)`, '#f87171');
-                pkt.x = canvas.width / 2;
-                pkt.y = 175;
-            }
+            if (!registerMistake('INTERFERENCE HIT')) return;
+            pkt.x = canvas.width / 2;
+            pkt.y = 175;
             return;
         }
     }
 
     // Reached communication dish
     if (pkt.y >= canvas.height - 205) {
-        gameState.score += 150 * gameState.currentLevel;
+        awardPoints(150 * gameState.currentLevel);
+        if (gameState.signalMistakes === 0) {
+            awardPoints(100 * gameState.currentLevel);
+            setFeedback('CLEAN DELIVERY — ACCURACY BONUS', '#4ade80');
+        }
+        playTone(680, 0.13, 'triangle', 0.04);
         gameState.decodedCount += 1;
 
         if (gameState.decodedCount >= gameState.targetDecoded) {
             if (gameState.currentLevel === 4) {
                 gameState.phase = 'reconstruct';
                 gameState.staticObstacles = [];
+                syncGameplayControls();
                 setFeedback('FINAL STAGE: REBUILD THE MESSAGE IN TRANSMISSION ORDER', '#22d3ee');
             } else {
                 completeCurrentLevel();
