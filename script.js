@@ -134,6 +134,7 @@ const gameState = {
     cipherShift: 0,
     playerProgress: 0,
     reconstructionProgress: 0,
+    receivedFragments: [],
     signalActive: false,
     signalPacketY: 90,
     routePackets: [],
@@ -329,7 +330,9 @@ function generateSignalSequence(length = 3) {
     gameState.signalScoredSlots = new Set();
     gameState.signalMistakes = 0;
     gameState.phase = 'decode';
-    gameState.cipherShift = gameState.currentLevel === 4 ? (gameState.decodedCount % 3) + 1 : 0;
+    gameState.cipherShift = gameState.currentLevel === 4
+        ? (gameState.decodedCount % 3) + 1
+        : gameState.currentLevel === 3 ? 1 : 0;
     gameState.signalActive = true;
     gameState.signalPacketY = 95;
     const packetCount = gameState.currentLevel === 2 ? 2 : 1;
@@ -568,6 +571,11 @@ function updateRoutePhase(frameScale = 1) {
             setFeedback('CLEAN DELIVERY — ACCURACY BONUS', '#4ade80');
         }
         playTone(680, 0.13, 'triangle', 0.04);
+        let deliveredFragment = '';
+        if (gameState.currentLevel === 4) {
+            deliveredFragment = FINAL_MESSAGE_WORDS[gameState.decodedCount];
+            gameState.receivedFragments.push(deliveredFragment);
+        }
         gameState.decodedCount += 1;
 
         if (gameState.decodedCount >= gameState.targetDecoded) {
@@ -575,15 +583,17 @@ function updateRoutePhase(frameScale = 1) {
                 gameState.phase = 'reconstruct';
                 gameState.staticObstacles = [];
                 syncGameplayControls();
-                setFeedback('FINAL STAGE: REBUILD THE MESSAGE IN TRANSMISSION ORDER', '#22d3ee');
+                setFeedback(`FRAGMENT RECEIVED: ${deliveredFragment} — REBUILD IN TRANSMISSION ORDER`, '#22d3ee');
+                gameState.feedbackTimer = 150;
             } else {
                 completeCurrentLevel();
             }
         } else {
-            setFeedback(
-                packets.length === 2 ? 'BOTH SIGNALS DELIVERED! NEXT TRANSMISSION' : 'SIGNAL DELIVERED! NEXT TRANSMISSION',
-                '#4ade80'
-            );
+            setFeedback(deliveredFragment
+                ? `FRAGMENT RECEIVED: ${deliveredFragment} — NEXT TRANSMISSION`
+                : packets.length === 2 ? 'BOTH SIGNALS DELIVERED! NEXT TRANSMISSION' : 'SIGNAL DELIVERED! NEXT TRANSMISSION',
+                deliveredFragment ? '#22d3ee' : '#4ade80');
+            if (deliveredFragment) gameState.feedbackTimer = 150;
             generateSignalSequence(Math.min(3 + Math.floor(gameState.currentLevel / 2), 5));
         }
     }
@@ -658,7 +668,9 @@ function drawGameplayUI() {
         ctx.beginPath();
         ctx.roundRect(cx - 270, 175, 540, 180, 14);
         ctx.fill();
+        ctx.globalAlpha = 0.75 + 0.25 * Math.sin(time * 0.08);
         ctx.stroke();
+        ctx.globalAlpha = 1;
 
         ctx.fillStyle = accent;
         ctx.font = 'bold 24px "Segoe UI", sans-serif';
@@ -711,7 +723,7 @@ function drawGameplayUI() {
     ctx.font = 'bold 11px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
     const stepLabel = gameState.phase === 'decode'
-        ? gameState.currentLevel === 4
+        ? gameState.currentLevel >= 3
             ? `STAGE 1: DECRYPT — SHIFT BACK ${gameState.cipherShift}, THEN ENTER THE SYMBOLS`
             : 'STEP 1: DECODE ALIEN SIGNAL (CLICK OR PRESS 1-4)'
         : gameState.phase === 'route'
@@ -731,7 +743,7 @@ function drawGameplayUI() {
         const startX = cx - ((seqLen - 1) * 60) / 2;
         gameState.signalSequence.forEach((symIdx, i) => {
             const cipherSymbolIndex = (symIdx + gameState.cipherShift) % ALIEN_SYMBOLS.length;
-            const sym = ALIEN_SYMBOLS[gameState.currentLevel === 4 ? cipherSymbolIndex : symIdx];
+            const sym = ALIEN_SYMBOLS[gameState.currentLevel >= 3 ? cipherSymbolIndex : symIdx];
             const jitterX = (gameState.currentLevel >= 3 && i >= gameState.playerProgress)
                 ? Math.sin(time * 0.25 + i * 2) * 1.8
                 : 0;
@@ -764,14 +776,10 @@ function drawGameplayUI() {
             ctx.fillStyle = '#38bdf8';
             ctx.font = '11px "Segoe UI", sans-serif';
             ctx.fillText(`CLUE: ${clueText}`, cx, 157);
-        } else if (gameState.currentLevel === 4) {
+        } else if (gameState.currentLevel >= 3) {
             ctx.fillStyle = '#22d3ee';
             ctx.font = 'bold 11px "Segoe UI", sans-serif';
             ctx.fillText(`KEY: CIPHER CHANNEL = SOURCE CHANNEL + ${gameState.cipherShift} (WRAP AFTER DELTA)`, cx, 157);
-        } else {
-            ctx.fillStyle = '#f472b6';
-            ctx.font = 'bold 11px "Segoe UI", sans-serif';
-            ctx.fillText('ENCRYPTED TRANSMISSION — MATCH SYMBOLS DIRECTLY', cx, 157);
         }
     }
 
@@ -905,6 +913,7 @@ function retryCurrentLevel() {
     gameState.failureReason = '';
     gameState.timeRemaining = LEVEL_TIME_LIMITS[gameState.currentLevel];
     gameState.reconstructionProgress = 0;
+    gameState.receivedFragments = [];
     gameState.feedbackTimer = 0;
     generateSignalSequence(Math.min(3 + Math.floor(gameState.currentLevel / 2), 5));
     document.getElementById('pausePanel').classList.add('hidden');
@@ -1071,6 +1080,7 @@ function setupMenu() {
         gameState.failureReason = '';
         gameState.timeRemaining = LEVEL_TIME_LIMITS[levelNumber];
         gameState.reconstructionProgress = 0;
+        gameState.receivedFragments = [];
         gameState.feedbackTimer = 0;
         generateSignalSequence(Math.min(3 + Math.floor(levelNumber / 2), 5));
 
