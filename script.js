@@ -553,7 +553,7 @@ function updateRoutePhase(frameScale = 1) {
 }
 
 function drawGameplayUI() {
-    if (gameState.screen !== 'playing' && gameState.screen !== 'levelComplete' && gameState.screen !== 'levelFailed') return;
+    if (!['playing', 'paused', 'levelComplete', 'levelFailed'].includes(gameState.screen)) return;
 
     const cx = canvas.width / 2;
 
@@ -570,15 +570,38 @@ function drawGameplayUI() {
     ctx.fillStyle = '#22d3ee';
     ctx.font = 'bold 15px "Segoe UI", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`LEVEL ${gameState.currentLevel} — INTEGRITY: ${'●'.repeat(Math.max(0, gameState.integrity))}${'○'.repeat(Math.max(0, gameState.maxIntegrity - gameState.integrity))}`, 44, 46);
+    ctx.fillText(`LEVEL ${gameState.currentLevel}  MISSES ${gameState.mistakes}/${gameState.maxIntegrity}`, 40, 46);
 
     ctx.fillStyle = '#e2e8f0';
     ctx.textAlign = 'center';
-    ctx.fillText(`SIGNALS: ${gameState.decodedCount} / ${gameState.targetDecoded}`, cx, 46);
+    ctx.fillText(`SIGNALS: ${gameState.decodedCount} / ${gameState.targetDecoded}`, 390, 46);
 
     ctx.fillStyle = '#a855f7';
-    ctx.textAlign = 'right';
-    ctx.fillText(`SCORE: ${gameState.score}`, canvas.width - 44, 46);
+    ctx.textAlign = 'center';
+    ctx.fillText(`SCORE: ${gameState.score}`, 620, 46);
+    ctx.fillStyle = gameState.timeRemaining <= 30 ? '#f87171' : '#22d3ee';
+    ctx.fillText(`TIME: ${formatTime(gameState.timeRemaining)}`, 790, 46);
+
+    ctx.fillStyle = 'rgba(10, 18, 40, 0.92)';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(866, 27, 46, 28, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#22d3ee';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(881, 34);
+    ctx.lineTo(881, 48);
+    ctx.moveTo(890, 34);
+    ctx.lineTo(890, 48);
+    ctx.stroke();
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 11px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(getMissionObjective(), cx, 79);
 
     if (gameState.screen === 'levelComplete' || gameState.screen === 'levelFailed') {
         const isWin = gameState.screen === 'levelComplete';
@@ -590,7 +613,7 @@ function drawGameplayUI() {
         ctx.strokeStyle = accent;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(cx - 210, 175, 420, 180, 14);
+        ctx.roundRect(cx - 270, 175, 540, 180, 14);
         ctx.fill();
         ctx.stroke();
 
@@ -604,12 +627,16 @@ function drawGameplayUI() {
 
         ctx.fillStyle = '#e2e8f0';
         ctx.font = '16px "Segoe UI", sans-serif';
-        ctx.fillText(`Score: ${gameState.score}`, cx, 266);
+        ctx.fillText(`${gameState.currentLevel === 4 && isWin ? 'Final score' : 'Score'}: ${gameState.score}`, cx, 266);
 
         if (isWin && gameState.currentLevel === 4) {
             ctx.fillStyle = '#22d3ee';
             ctx.font = 'bold 13px "Segoe UI", sans-serif';
             ctx.fillText(`MESSAGE: "${FINAL_MESSAGE_WORDS.join(' ')}"`, cx, 290);
+        } else if (!isWin) {
+            ctx.fillStyle = '#fca5a5';
+            ctx.font = 'bold 13px "Segoe UI", sans-serif';
+            ctx.fillText(gameState.failureReason, cx, 290);
         }
 
         ctx.fillStyle = '#94a3b8';
@@ -631,7 +658,7 @@ function drawGameplayUI() {
     ctx.strokeStyle = gameState.phase === 'decode' ? '#a855f7' : '#4ade80';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(cx - boxW / 2, 76, boxW, 84, 10);
+    ctx.roundRect(cx - boxW / 2, 88, boxW, 78, 10);
     ctx.fill();
     ctx.stroke();
 
@@ -645,16 +672,16 @@ function drawGameplayUI() {
         : gameState.phase === 'route'
             ? 'STEP 2: GUIDE SIGNAL TO DISH (← / → OR A / D)'
             : 'STAGE 3: REBUILD THE MESSAGE — SELECT FRAGMENTS IN TRANSMISSION ORDER';
-    ctx.fillText(stepLabel, cx, 94);
+    ctx.fillText(stepLabel, cx, 104);
 
     if (gameState.phase === 'reconstruct') {
         const rebuilt = FINAL_MESSAGE_WORDS.slice(0, gameState.reconstructionProgress).join(' ');
         ctx.fillStyle = '#22d3ee';
         ctx.font = 'bold 13px "Segoe UI", sans-serif';
-        ctx.fillText(`FRAGMENTS: ${rebuilt || '—'}${'  ·  ____'.repeat(FINAL_MESSAGE_WORDS.length - gameState.reconstructionProgress)}`, cx, 132);
+        ctx.fillText(`FRAGMENTS: ${rebuilt || '—'}${'  ·  ____'.repeat(FINAL_MESSAGE_WORDS.length - gameState.reconstructionProgress)}`, cx, 136);
         ctx.fillStyle = '#94a3b8';
         ctx.font = '11px "Segoe UI", sans-serif';
-        ctx.fillText('A wrong fragment costs 1 integrity; correct fragments stay locked in.', cx, 152);
+        ctx.fillText('A wrong fragment costs 1 integrity; correct fragments stay locked in.', cx, 157);
     } else {
         const startX = cx - ((seqLen - 1) * 60) / 2;
         gameState.signalSequence.forEach((symIdx, i) => {
@@ -664,7 +691,7 @@ function drawGameplayUI() {
                 ? Math.sin(time * 0.25 + i * 2) * 1.8
                 : 0;
             const x = startX + i * 60 + jitterX;
-            const y = 122;
+            const y = 133;
             const isDecoded = i < gameState.playerProgress;
 
             ctx.fillStyle = isDecoded ? 'rgba(74, 222, 128, 0.2)' : 'rgba(15, 23, 42, 0.9)';
@@ -691,15 +718,15 @@ function drawGameplayUI() {
                 .join('  •  ');
             ctx.fillStyle = '#38bdf8';
             ctx.font = '11px "Segoe UI", sans-serif';
-            ctx.fillText(`CLUE: ${clueText}`, cx, 152);
+            ctx.fillText(`CLUE: ${clueText}`, cx, 157);
         } else if (gameState.currentLevel === 4) {
             ctx.fillStyle = '#22d3ee';
             ctx.font = 'bold 11px "Segoe UI", sans-serif';
-            ctx.fillText(`KEY: CIPHER CHANNEL = SOURCE CHANNEL + ${gameState.cipherShift} (WRAP AFTER DELTA)`, cx, 152);
+            ctx.fillText(`KEY: CIPHER CHANNEL = SOURCE CHANNEL + ${gameState.cipherShift} (WRAP AFTER DELTA)`, cx, 157);
         } else {
             ctx.fillStyle = '#f472b6';
             ctx.font = 'bold 11px "Segoe UI", sans-serif';
-            ctx.fillText('ENCRYPTED TRANSMISSION — MATCH SYMBOLS DIRECTLY', cx, 152);
+            ctx.fillText('ENCRYPTED TRANSMISSION — MATCH SYMBOLS DIRECTLY', cx, 157);
         }
     }
 
