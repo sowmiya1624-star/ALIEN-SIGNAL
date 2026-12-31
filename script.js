@@ -94,6 +94,7 @@ function saveProgress() {
     try {
         const progress = {
             completedLevels: [...completedLevels],
+            unlockedLevel: getHighestUnlockedLevel(),
             bestScores: Object.fromEntries(bestScores),
             soundEnabled: gameState.soundEnabled
         };
@@ -126,8 +127,10 @@ const gameState = {
     timeRemaining: LEVEL_TIME_LIMITS[1],
     objective: '',
     failureReason: '',
+    continueCampaign: false,
     phase: 'decode', // 'decode' | 'route' | 'reconstruct'
     signalSequence: [],
+    signalScoredSlots: new Set(),
     cipherShift: 0,
     playerProgress: 0,
     reconstructionProgress: 0,
@@ -317,6 +320,7 @@ function generateSignalSequence(length = 3) {
     }
     gameState.signalSequence = seq;
     gameState.playerProgress = 0;
+    gameState.signalScoredSlots = new Set();
     gameState.signalMistakes = 0;
     gameState.phase = 'decode';
     gameState.cipherShift = gameState.currentLevel === 4 ? (gameState.decodedCount % 3) + 1 : 0;
@@ -343,8 +347,11 @@ function handleSymbolInput(symbolIndex) {
 
     const expected = gameState.signalSequence[gameState.playerProgress];
     if (symbolIndex === expected) {
+        if (!gameState.signalScoredSlots.has(gameState.playerProgress)) {
+            gameState.signalScoredSlots.add(gameState.playerProgress);
+            awardPoints(25 * gameState.currentLevel);
+        }
         gameState.playerProgress += 1;
-        awardPoints(25 * gameState.currentLevel);
         playTone(520 + symbolIndex * 90, 0.07, 'triangle', 0.025);
         setFeedback('SYMBOL LOCKED', '#22d3ee');
 
@@ -491,8 +498,12 @@ function updateRoutePhase(frameScale = 1) {
     for (const obs of gameState.staticObstacles) {
         if (obs.vx) {
             obs.x += obs.vx * frameScale;
-            if (obs.x <= 30 || obs.x + obs.w >= canvas.width - 30) {
-                obs.vx *= -1;
+            if (obs.x <= 30) {
+                obs.x = 30;
+                obs.vx = Math.abs(obs.vx);
+            } else if (obs.x + obs.w >= canvas.width - 30) {
+                obs.x = canvas.width - 30 - obs.w;
+                obs.vx = -Math.abs(obs.vx);
             }
         }
     }
@@ -514,12 +525,11 @@ function updateRoutePhase(frameScale = 1) {
 
     // Check collision with static communication obstacles
     for (const obs of gameState.staticObstacles) {
-        if (
-            pkt.x + pkt.radius > obs.x &&
-            pkt.x - pkt.radius < obs.x + obs.w &&
-            pkt.y + pkt.radius > obs.y &&
-            pkt.y - pkt.radius < obs.y + obs.h
-        ) {
+        const nearestX = Math.max(obs.x, Math.min(pkt.x, obs.x + obs.w));
+        const nearestY = Math.max(obs.y, Math.min(pkt.y, obs.y + obs.h));
+        const dx = pkt.x - nearestX;
+        const dy = pkt.y - nearestY;
+        if (dx * dx + dy * dy <= pkt.radius * pkt.radius) {
             if (!registerMistake('INTERFERENCE HIT')) return;
             pkt.x = canvas.width / 2;
             pkt.y = 175;
@@ -827,8 +837,8 @@ function drawGameplayUI() {
 function render(timestamp = 0) {
     const elapsedSeconds = lastFrameTimestamp === null
         ? 0
-        : Math.min((timestamp - lastFrameTimestamp) / 1000, 0.25);
-    const frameScale = elapsedSeconds * 60;
+        : Math.max(0, (timestamp - lastFrameTimestamp) / 1000);
+    const frameScale = Math.min(elapsedSeconds * 60, 3);
     lastFrameTimestamp = timestamp;
 
     if (gameState.screen !== 'paused') time += frameScale;
