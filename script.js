@@ -24,6 +24,7 @@ const gameState = {
     routePacket: { x: canvas.width / 2, y: 170, radius: 11, speedY: 2.0 },
     staticObstacles: [],
     keysPressed: {},
+    interruptionTimer: 0,
     feedbackText: '',
     feedbackColor: '#22d3ee',
     feedbackTimer: 0
@@ -271,6 +272,7 @@ function updateRoutePhase() {
             pkt.y - pkt.radius < obs.y + obs.h
         ) {
             gameState.integrity -= 1;
+            gameState.interruptionTimer = 18;
             if (gameState.integrity <= 0) {
                 gameState.screen = 'levelFailed';
                 gameState.signalActive = false;
@@ -404,11 +406,13 @@ function drawGameplayUI() {
     ctx.font = '11px "Segoe UI", sans-serif';
     ctx.fillText(`CLUE: ${clueText}`, cx, 152);
 
-    // Static communication obstacles
+    // Static & moving communication obstacles with hazard animation
     for (const obs of gameState.staticObstacles) {
-        ctx.fillStyle = 'rgba(248, 113, 113, 0.22)';
-        ctx.strokeStyle = '#f87171';
-        ctx.lineWidth = 1.5;
+        const isMoving = obs.vx !== 0;
+        const pulse = isMoving ? 0.22 + 0.12 * Math.sin(time * 0.15) : 0.22;
+        ctx.fillStyle = `rgba(248, 113, 113, ${pulse})`;
+        ctx.strokeStyle = isMoving ? '#fb7185' : '#f87171';
+        ctx.lineWidth = isMoving ? 2 : 1.5;
         ctx.beginPath();
         ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 6);
         ctx.fill();
@@ -416,7 +420,14 @@ function drawGameplayUI() {
 
         ctx.fillStyle = '#fca5a5';
         ctx.font = 'bold 10px "Segoe UI", sans-serif';
-        ctx.fillText('STATIC', obs.x + obs.w / 2, obs.y + 15);
+        ctx.fillText(isMoving ? '⚡ INTERFERENCE' : 'STATIC', obs.x + obs.w / 2, obs.y + 15);
+    }
+
+    // Signal interruption flash effect
+    if (gameState.interruptionTimer > 0) {
+        gameState.interruptionTimer -= 1;
+        ctx.fillStyle = `rgba(248, 113, 113, ${gameState.interruptionTimer * 0.015})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
 
     // Animated signal packet (Step 2 routing)
