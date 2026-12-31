@@ -9,12 +9,13 @@ const ALIEN_SYMBOLS = [
 ];
 
 const gameState = {
-    screen: 'menu', // 'menu' | 'playing' | 'levelComplete'
+    screen: 'menu', // 'menu' | 'playing' | 'levelComplete' | 'levelFailed'
     currentLevel: 1,
     soundEnabled: true,
     score: 0,
     decodedCount: 0,
     targetDecoded: 3,
+    integrity: 3,
     phase: 'decode', // 'decode' | 'route'
     signalSequence: [],
     playerProgress: 0,
@@ -239,9 +240,16 @@ function updateRoutePhase() {
             pkt.y + pkt.radius > obs.y &&
             pkt.y - pkt.radius < obs.y + obs.h
         ) {
-            setFeedback('INTERFERENCE HIT! RETRY ROUTING', '#f87171');
-            pkt.x = canvas.width / 2;
-            pkt.y = 175;
+            gameState.integrity -= 1;
+            if (gameState.integrity <= 0) {
+                gameState.screen = 'levelFailed';
+                gameState.signalActive = false;
+                setFeedback('SIGNAL LOST — INTERFERENCE CRITICAL', '#f87171');
+            } else {
+                setFeedback(`INTERFERENCE HIT! (${gameState.integrity} INTEGRITY LEFT)`, '#f87171');
+                pkt.x = canvas.width / 2;
+                pkt.y = 175;
+            }
             return;
         }
     }
@@ -262,7 +270,7 @@ function updateRoutePhase() {
 }
 
 function drawGameplayUI() {
-    if (gameState.screen !== 'playing' && gameState.screen !== 'levelComplete') return;
+    if (gameState.screen !== 'playing' && gameState.screen !== 'levelComplete' && gameState.screen !== 'levelFailed') return;
 
     const cx = canvas.width / 2;
 
@@ -279,7 +287,7 @@ function drawGameplayUI() {
     ctx.fillStyle = '#22d3ee';
     ctx.font = 'bold 15px "Segoe UI", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`LEVEL ${gameState.currentLevel} — ORION RELAY`, 44, 46);
+    ctx.fillText(`LEVEL ${gameState.currentLevel} — INTEGRITY: ${'●'.repeat(Math.max(0, gameState.integrity))}${'○'.repeat(Math.max(0, 3 - gameState.integrity))}`, 44, 46);
 
     ctx.fillStyle = '#e2e8f0';
     ctx.textAlign = 'center';
@@ -289,30 +297,32 @@ function drawGameplayUI() {
     ctx.textAlign = 'right';
     ctx.fillText(`SCORE: ${gameState.score}`, canvas.width - 44, 46);
 
-    if (gameState.screen === 'levelComplete') {
+    if (gameState.screen === 'levelComplete' || gameState.screen === 'levelFailed') {
+        const isWin = gameState.screen === 'levelComplete';
+        const accent = isWin ? '#4ade80' : '#f87171';
         ctx.fillStyle = 'rgba(3, 6, 18, 0.78)';
         ctx.fillRect(0, 76, canvas.width, canvas.height - 76);
 
         ctx.fillStyle = 'rgba(9, 15, 34, 0.95)';
-        ctx.strokeStyle = '#4ade80';
+        ctx.strokeStyle = accent;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.roundRect(cx - 210, 180, 420, 170, 14);
+        ctx.roundRect(cx - 210, 175, 420, 180, 14);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = '#4ade80';
+        ctx.fillStyle = accent;
         ctx.font = 'bold 26px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`LEVEL ${gameState.currentLevel} COMPLETE!`, cx, 232);
+        ctx.fillText(isWin ? `LEVEL ${gameState.currentLevel} COMPLETE!` : 'TRANSMISSION FAILED', cx, 228);
 
         ctx.fillStyle = '#e2e8f0';
         ctx.font = '16px "Segoe UI", sans-serif';
-        ctx.fillText(`Final Score: ${gameState.score}`, cx, 270);
+        ctx.fillText(`Score: ${gameState.score}`, cx, 266);
 
         ctx.fillStyle = '#94a3b8';
         ctx.font = '14px "Segoe UI", sans-serif';
-        ctx.fillText('Click MAIN MENU below to select another sector.', cx, 310);
+        ctx.fillText('Press [R] or click anywhere to Retry Level', cx, 306);
         ctx.restore();
         return;
     }
@@ -436,9 +446,22 @@ function render() {
     requestAnimationFrame(render);
 }
 
+function retryCurrentLevel() {
+    gameState.screen = 'playing';
+    gameState.score = 0;
+    gameState.decodedCount = 0;
+    gameState.integrity = 3;
+    gameState.feedbackTimer = 0;
+    generateSignalSequence(Math.min(3 + Math.floor(gameState.currentLevel / 2), 5));
+}
+
 function setupControls() {
     canvas.addEventListener('click', (e) => {
-        if (gameState.screen !== 'playing') return;
+        if (gameState.screen === 'levelComplete' || gameState.screen === 'levelFailed') {
+            retryCurrentLevel();
+            return;
+        }
+        if (gameState.screen !== 'playing' || gameState.phase !== 'decode') return;
 
         const rect = canvas.getBoundingClientRect();
         const scaleX = canvas.width / rect.width;
@@ -456,7 +479,11 @@ function setupControls() {
 
     window.addEventListener('keydown', (e) => {
         gameState.keysPressed[e.key] = true;
-        if (gameState.screen !== 'playing') return;
+        if ((gameState.screen === 'levelComplete' || gameState.screen === 'levelFailed') && (e.key === 'r' || e.key === 'R')) {
+            retryCurrentLevel();
+            return;
+        }
+        if (gameState.screen !== 'playing' || gameState.phase !== 'decode') return;
         const keyNum = Number(e.key);
         if (keyNum >= 1 && keyNum <= 4) {
             handleSymbolInput(keyNum - 1);
@@ -490,6 +517,7 @@ function setupMenu() {
         gameState.screen = 'playing';
         gameState.score = 0;
         gameState.decodedCount = 0;
+        gameState.integrity = 3;
         gameState.feedbackTimer = 0;
         generateSignalSequence(Math.min(3 + Math.floor(levelNumber / 2), 5));
 
