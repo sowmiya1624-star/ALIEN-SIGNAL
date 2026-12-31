@@ -5,6 +5,7 @@ const FINAL_MESSAGE_WORDS = ['PEACE', 'ACROSS', 'THE', 'COSMOS', 'WE', 'UNITE'];
 const FINAL_FRAGMENT_OPTIONS = ['COSMOS', 'PEACE', 'UNITE', 'THE', 'ACROSS', 'WE'];
 const PROGRESS_STORAGE_KEY = 'alienSignalCompletedLevels';
 const LEVEL_TIME_LIMITS = [0, 180, 175, 165, 240];
+const ROUTE_START_Y = 182;
 
 function loadSavedProgress() {
     try {
@@ -61,7 +62,7 @@ function refreshLevelProgressUI() {
         const status = card.querySelector('[data-level-status]');
         status.textContent = isCompleted
             ? 'COMPLETED · REPLAY'
-            : card.disabled ? 'LOCKED' : 'AVAILABLE';
+            : card.disabled ? 'LOCKED' : 'UNLOCKED';
         const bestScore = card.querySelector('[data-level-best]');
         bestScore.textContent = bestScores.has(level) ? `BEST SCORE: ${bestScores.get(level)}` : 'BEST SCORE: —';
     });
@@ -219,12 +220,12 @@ function failCurrentLevel(reason) {
     syncGameplayControls();
 }
 
-function registerMistake(reason) {
+function registerMistake(reason, soundFrequency = 150) {
     gameState.mistakes += 1;
     gameState.signalMistakes += 1;
     gameState.integrity -= 1;
     gameState.interruptionTimer = 18;
-    playTone(150, 0.18, 'sawtooth', 0.035);
+    playTone(soundFrequency, 0.18, 'sawtooth', 0.035);
     if (gameState.integrity <= 0) {
         failCurrentLevel(`${reason} — INTEGRITY EXHAUSTED`);
         return false;
@@ -241,6 +242,11 @@ function syncGameplayControls() {
     document.getElementById('btnSteerRight').classList.toggle('hidden', !routeActive);
     document.getElementById('touchSymbolControls').classList.toggle('hidden', !active || gameState.phase !== 'decode');
     document.getElementById('touchFragmentControls').classList.toggle('hidden', !active || gameState.phase !== 'reconstruct');
+    document.querySelectorAll('[data-touch-fragment]').forEach((button) => {
+        button.disabled = FINAL_MESSAGE_WORDS
+            .slice(0, gameState.reconstructionProgress)
+            .includes(button.dataset.touchFragment);
+    });
     if (gameState.screen !== 'paused') {
         document.getElementById('pausePanel').classList.add('hidden');
     }
@@ -338,7 +344,7 @@ function generateSignalSequence(length = 3) {
     const packetCount = gameState.currentLevel === 2 ? 2 : 1;
     gameState.routePackets = Array.from({ length: packetCount }, (_, index) => ({
         x: canvas.width / 2 + (packetCount === 2 ? (index === 0 ? -36 : 36) : 0),
-        y: 175,
+        y: ROUTE_START_Y,
         radius: 11,
         speedY: gameState.currentLevel >= 4 ? 2.6 : gameState.currentLevel >= 2 ? 2.3 : 1.9
     }));
@@ -368,6 +374,7 @@ function handleSymbolInput(symbolIndex) {
         if (gameState.playerProgress >= gameState.signalSequence.length) {
             gameState.phase = 'route';
             syncGameplayControls();
+            playTone(880, 0.18, 'sine');
             setFeedback('STEP 2: GUIDE SIGNAL TO DISH (← / →)', '#4ade80');
         }
     } else {
@@ -389,6 +396,7 @@ function handleFragmentInput(word) {
     awardPoints(200 * gameState.currentLevel);
     playTone(680, 0.1, 'triangle', 0.035);
     setFeedback('FRAGMENT VERIFIED', '#4ade80');
+    syncGameplayControls();
     if (gameState.reconstructionProgress === FINAL_MESSAGE_WORDS.length) {
         awardPoints(1000 * gameState.currentLevel);
         completeCurrentLevel();
@@ -555,10 +563,10 @@ function updateRoutePhase(frameScale = 1) {
         return dx * dx + dy * dy <= pkt.radius * pkt.radius;
     }));
     if (collision) {
-        if (!registerMistake('INTERFERENCE HIT')) return;
+        if (!registerMistake('INTERFERENCE HIT', 90)) return;
         packets.forEach((pkt, index) => {
             pkt.x = canvas.width / 2 + (packets.length === 2 ? (index === 0 ? -36 : 36) : 0);
-            pkt.y = 175;
+            pkt.y = ROUTE_START_Y;
         });
         return;
     }
@@ -911,6 +919,9 @@ function retryCurrentLevel() {
     gameState.integrity = gameState.maxIntegrity;
     gameState.mistakes = 0;
     gameState.failureReason = '';
+    gameState.interruptionTimer = 0;
+    gameState.feedbackText = '';
+    gameState.keysPressed = {};
     gameState.timeRemaining = LEVEL_TIME_LIMITS[gameState.currentLevel];
     gameState.reconstructionProgress = 0;
     gameState.receivedFragments = [];
