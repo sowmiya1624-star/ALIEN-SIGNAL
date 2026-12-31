@@ -892,12 +892,19 @@ function setupControls() {
             retryCurrentLevel();
             return;
         }
+        if (gameState.screen !== 'playing') return;
+
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        const mx = (e.clientX - rect.left) * scaleX;
+        const my = (e.clientY - rect.top) * scaleY;
+        if (mx >= 866 && mx <= 912 && my >= 27 && my <= 55) {
+            pauseGame();
+            return;
+        }
+
         if (gameState.screen === 'playing' && gameState.phase === 'reconstruct') {
-            const rect = canvas.getBoundingClientRect();
-            const scaleX = canvas.width / rect.width;
-            const scaleY = canvas.height / rect.height;
-            const mx = (e.clientX - rect.left) * scaleX;
-            const my = (e.clientY - rect.top) * scaleY;
             const optionIndex = FINAL_FRAGMENT_OPTIONS.findIndex((_, index) => {
                 const x = 54 + index * 142;
                 const y = canvas.height - 78;
@@ -908,32 +915,20 @@ function setupControls() {
                 const expectedWord = FINAL_MESSAGE_WORDS[gameState.reconstructionProgress];
                 if (selectedWord === expectedWord) {
                     gameState.reconstructionProgress += 1;
+                    awardPoints(200 * gameState.currentLevel);
+                    playTone(680, 0.1, 'triangle', 0.035);
                     setFeedback('FRAGMENT VERIFIED', '#4ade80');
                     if (gameState.reconstructionProgress === FINAL_MESSAGE_WORDS.length) {
-                        gameState.score += 1000;
+                        awardPoints(1000 * gameState.currentLevel);
                         completeCurrentLevel();
                     }
                 } else {
-                    gameState.integrity -= 1;
-                    gameState.interruptionTimer = 15;
-                    if (gameState.integrity <= 0) {
-                        gameState.screen = 'levelFailed';
-                        gameState.signalActive = false;
-                        setFeedback('MESSAGE ORDER FAILED — INTEGRITY LOST', '#f87171');
-                        return;
-                    }
-                    setFeedback(`WRONG FRAGMENT — ${gameState.integrity} INTEGRITY LEFT`, '#f87171');
+                    registerMistake('WRONG FRAGMENT ORDER');
                 }
             }
             return;
         }
         if (gameState.screen !== 'playing' || gameState.phase !== 'decode') return;
-
-        const rect = canvas.getBoundingClientRect();
-        const scaleX = canvas.width / rect.width;
-        const scaleY = canvas.height / rect.height;
-        const mx = (e.clientX - rect.left) * scaleX;
-        const my = (e.clientY - rect.top) * scaleY;
 
         for (const btn of decoderButtons) {
             if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
@@ -944,6 +939,14 @@ function setupControls() {
     });
 
     window.addEventListener('keydown', (e) => {
+        if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && gameState.screen === 'playing') {
+            pauseGame();
+            return;
+        }
+        if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && gameState.screen === 'paused') {
+            resumeGame();
+            return;
+        }
         gameState.keysPressed[e.key] = true;
         if ((gameState.screen === 'levelComplete' || gameState.screen === 'levelFailed') && (e.key === 'r' || e.key === 'R')) {
             retryCurrentLevel();
@@ -963,6 +966,24 @@ function setupControls() {
     window.addEventListener('keyup', (e) => {
         gameState.keysPressed[e.key] = false;
     });
+
+    window.addEventListener('blur', () => {
+        gameState.keysPressed = {};
+    });
+
+    [['btnSteerLeft', 'ArrowLeft'], ['btnSteerRight', 'ArrowRight']].forEach(([buttonId, key]) => {
+        const button = document.getElementById(buttonId);
+        const release = () => { gameState.keysPressed[key] = false; };
+        button.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            if (gameState.screen === 'playing' && gameState.phase === 'route') {
+                gameState.keysPressed[key] = true;
+            }
+        });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach((eventName) => {
+            button.addEventListener(eventName, release);
+        });
+    });
 }
 
 function setupMenu() {
@@ -970,13 +991,16 @@ function setupMenu() {
     const howToPanel = document.getElementById('howToPanel');
     const levelPanel = document.getElementById('levelPanel');
     const aboutPanel = document.getElementById('aboutPanel');
+    const pausePanel = document.getElementById('pausePanel');
     const btnReturnMenu = document.getElementById('btnReturnMenu');
     const btnNextLevel = document.getElementById('btnNextLevel');
+    const btnPause = document.getElementById('btnPause');
     const badgeSector = document.getElementById('badgeSector');
     const badgeStatus = document.getElementById('badgeStatus');
     const btnSound = document.getElementById('btnSound');
+    const btnResetProgress = document.getElementById('btnResetProgress');
 
-    const overlays = [mainMenu, howToPanel, levelPanel, aboutPanel];
+    const overlays = [mainMenu, howToPanel, levelPanel, aboutPanel, pausePanel];
 
     function showOverlay(target) {
         overlays.forEach((el) => el.classList.add('hidden'));
@@ -988,11 +1012,19 @@ function setupMenu() {
 
         gameState.currentLevel = levelNumber;
         gameState.screen = 'playing';
-        gameState.score = 0;
+        if (levelNumber === 1 || !gameState.continueCampaign) {
+            gameState.score = 0;
+        }
+        gameState.continueCampaign = false;
+        gameState.levelScore = 0;
+        gameState.levelStartingScore = gameState.score;
         gameState.decodedCount = 0;
         gameState.targetDecoded = levelNumber === 1 ? 3 : levelNumber === 2 ? 4 : levelNumber === 3 ? 5 : 6;
         gameState.maxIntegrity = levelNumber === 4 ? 5 : 3;
         gameState.integrity = gameState.maxIntegrity;
+        gameState.mistakes = 0;
+        gameState.failureReason = '';
+        gameState.timeRemaining = LEVEL_TIME_LIMITS[levelNumber];
         gameState.reconstructionProgress = 0;
         gameState.feedbackTimer = 0;
         generateSignalSequence(Math.min(3 + Math.floor(levelNumber / 2), 5));
@@ -1002,6 +1034,8 @@ function setupMenu() {
         badgeSector.textContent = `SECTOR: LEVEL ${levelNumber}`;
         badgeStatus.textContent = 'LINK: ACTIVE';
         refreshLevelProgressUI();
+        syncGameplayControls();
+        startBackgroundMusic();
     }
 
     document.getElementById('btnPlay').addEventListener('click', () => startLevel(1));
@@ -1015,6 +1049,12 @@ function setupMenu() {
     btnSound.addEventListener('click', () => {
         gameState.soundEnabled = !gameState.soundEnabled;
         btnSound.textContent = gameState.soundEnabled ? 'Sound: ON' : 'Sound: OFF';
+        saveProgress();
+        if (gameState.soundEnabled && gameState.screen === 'playing') {
+            startBackgroundMusic();
+        } else {
+            stopBackgroundMusic();
+        }
     });
 
     document.querySelectorAll('[data-back]').forEach((btn) => {
@@ -1028,17 +1068,48 @@ function setupMenu() {
         });
     });
 
-    btnNextLevel.addEventListener('click', () => startLevel(gameState.currentLevel + 1));
+    btnNextLevel.addEventListener('click', () => {
+        gameState.continueCampaign = true;
+        startLevel(gameState.currentLevel + 1);
+    });
+
+    btnPause.addEventListener('click', pauseGame);
+    document.getElementById('btnResume').addEventListener('click', resumeGame);
+    document.getElementById('btnRestart').addEventListener('click', retryCurrentLevel);
+    document.getElementById('btnPauseMenu').addEventListener('click', () => btnReturnMenu.click());
 
     btnReturnMenu.addEventListener('click', () => {
         gameState.screen = 'menu';
         gameState.signalActive = false;
+        gameState.continueCampaign = false;
+        gameState.keysPressed = {};
+        stopBackgroundMusic();
         showOverlay(mainMenu);
         btnReturnMenu.classList.add('hidden');
         badgeSector.textContent = 'SECTOR: ORION-7';
         badgeStatus.textContent = 'LINK: STANDBY';
+        syncGameplayControls();
     });
 
+    btnResetProgress.addEventListener('click', () => {
+        if (!window.confirm('Reset all completed levels, best scores, and saved sound settings?')) return;
+        completedLevels.clear();
+        bestScores.clear();
+        gameState.soundEnabled = true;
+        btnSound.textContent = 'Sound: ON';
+        try {
+            window.localStorage.removeItem(PROGRESS_STORAGE_KEY);
+        } catch (error) {
+            console.error('Unable to reset saved game progress.', error);
+        }
+        refreshLevelProgressUI();
+    });
+
+    document.querySelectorAll('button').forEach((button) => {
+        button.addEventListener('click', () => playTone(420, 0.035, 'triangle', 0.012));
+    });
+
+    btnSound.textContent = gameState.soundEnabled ? 'Sound: ON' : 'Sound: OFF';
     refreshLevelProgressUI();
 }
 
