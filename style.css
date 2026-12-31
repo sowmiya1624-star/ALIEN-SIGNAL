@@ -698,6 +698,14 @@ kbd {
     touch-action: none;
 }
 
+.touch-only {
+    display: none;
+}
+
+.touch-action-group {
+    gap: 6px;
+}
+
 #gameCanvas {
     touch-action: manipulation;
 }
@@ -732,10 +740,14 @@ kbd {
     }
 
     .ui-overlay {
+        position: fixed;
+        z-index: 20;
         padding: 8px;
     }
 
     .menu-card {
+        max-height: 92vh;
+        overflow-y: auto;
         padding: 18px 14px;
     }
 
@@ -752,6 +764,20 @@ kbd {
         flex: 1 1 40%;
         padding: 10px 8px;
         font-size: 0.72rem;
+    }
+
+    .touch-only:not(.hidden) {
+        display: flex;
+        flex: 1 1 100%;
+        justify-content: center;
+        flex-wrap: wrap;
+    }
+
+    .touch-action-group .neon-btn {
+        min-height: 44px;
+        flex: 1 1 22%;
+        padding: 8px 4px;
+        font-size: 0.68rem;
     }
 }
 

@@ -238,6 +238,8 @@ function syncGameplayControls() {
     document.getElementById('btnPause').classList.toggle('hidden', !active);
     document.getElementById('btnSteerLeft').classList.toggle('hidden', !routeActive);
     document.getElementById('btnSteerRight').classList.toggle('hidden', !routeActive);
+    document.getElementById('touchSymbolControls').classList.toggle('hidden', !active || gameState.phase !== 'decode');
+    document.getElementById('touchFragmentControls').classList.toggle('hidden', !active || gameState.phase !== 'reconstruct');
     if (gameState.screen !== 'paused') {
         document.getElementById('pausePanel').classList.add('hidden');
     }
@@ -368,6 +370,25 @@ function handleSymbolInput(symbolIndex) {
     } else {
         gameState.playerProgress = 0;
         registerMistake('SIGNAL MISMATCH');
+    }
+}
+
+function handleFragmentInput(word) {
+    if (gameState.screen !== 'playing' || gameState.phase !== 'reconstruct') return;
+
+    const expectedWord = FINAL_MESSAGE_WORDS[gameState.reconstructionProgress];
+    if (word !== expectedWord) {
+        registerMistake('WRONG FRAGMENT ORDER');
+        return;
+    }
+
+    gameState.reconstructionProgress += 1;
+    awardPoints(200 * gameState.currentLevel);
+    playTone(680, 0.1, 'triangle', 0.035);
+    setFeedback('FRAGMENT VERIFIED', '#4ade80');
+    if (gameState.reconstructionProgress === FINAL_MESSAGE_WORDS.length) {
+        awardPoints(1000 * gameState.currentLevel);
+        completeCurrentLevel();
     }
 }
 
@@ -933,20 +954,7 @@ function setupControls() {
                 return mx >= x && mx <= x + 128 && my >= y && my <= y + 56;
             });
             if (optionIndex >= 0) {
-                const selectedWord = FINAL_FRAGMENT_OPTIONS[optionIndex];
-                const expectedWord = FINAL_MESSAGE_WORDS[gameState.reconstructionProgress];
-                if (selectedWord === expectedWord) {
-                    gameState.reconstructionProgress += 1;
-                    awardPoints(200 * gameState.currentLevel);
-                    playTone(680, 0.1, 'triangle', 0.035);
-                    setFeedback('FRAGMENT VERIFIED', '#4ade80');
-                    if (gameState.reconstructionProgress === FINAL_MESSAGE_WORDS.length) {
-                        awardPoints(1000 * gameState.currentLevel);
-                        completeCurrentLevel();
-                    }
-                } else {
-                    registerMistake('WRONG FRAGMENT ORDER');
-                }
+                handleFragmentInput(FINAL_FRAGMENT_OPTIONS[optionIndex]);
             }
             return;
         }
@@ -1005,6 +1013,13 @@ function setupControls() {
         ['pointerup', 'pointercancel', 'pointerleave'].forEach((eventName) => {
             button.addEventListener(eventName, release);
         });
+    });
+
+    document.querySelectorAll('[data-touch-symbol]').forEach((button) => {
+        button.addEventListener('click', () => handleSymbolInput(Number(button.dataset.touchSymbol)));
+    });
+    document.querySelectorAll('[data-touch-fragment]').forEach((button) => {
+        button.addEventListener('click', () => handleFragmentInput(button.dataset.touchFragment));
     });
 }
 
