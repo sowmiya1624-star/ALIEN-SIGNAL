@@ -970,12 +970,17 @@ function setupControls() {
 
     window.addEventListener('keydown', (e) => {
         if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && gameState.screen === 'playing') {
+            e.preventDefault();
             pauseGame();
             return;
         }
         if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && gameState.screen === 'paused') {
+            e.preventDefault();
             resumeGame();
             return;
+        }
+        if (gameState.screen === 'playing' && gameState.phase === 'route' && e.key.startsWith('Arrow')) {
+            e.preventDefault();
         }
         gameState.keysPressed[e.key] = true;
         if ((gameState.screen === 'levelComplete' || gameState.screen === 'levelFailed') && (e.key === 'r' || e.key === 'R')) {
