@@ -1,18 +1,155 @@
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
-function init() {
-    ctx.fillStyle = '#090d1f';
+const stars = Array.from({ length: 140 }, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    radius: Math.random() * 1.6 + 0.4,
+    alpha: Math.random() * 0.7 + 0.3,
+    twinkleSpeed: Math.random() * 0.02 + 0.005,
+    phase: Math.random() * Math.PI * 2
+}));
+
+let time = 0;
+
+function drawSpaceBackground() {
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    bgGrad.addColorStop(0, '#030614');
+    bgGrad.addColorStop(0.55, '#070c24');
+    bgGrad.addColorStop(1, '#0b0824');
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 28px "Segoe UI", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('G0183: ALIEN SIGNAL', canvas.width / 2, canvas.height / 2 - 16);
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '16px "Segoe UI", sans-serif';
-    ctx.fillText('Communication Terminal Initialized', canvas.width / 2, canvas.height / 2 + 20);
+    // Subtle nebula glow
+    const nebula = ctx.createRadialGradient(720, 140, 20, 720, 140, 260);
+    nebula.addColorStop(0, 'rgba(168, 85, 247, 0.16)');
+    nebula.addColorStop(0.5, 'rgba(56, 189, 248, 0.07)');
+    nebula.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = nebula;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
 }
 
-window.addEventListener('DOMContentLoaded', init);
+function drawStars() {
+    for (const star of stars) {
+        const twinkle = 0.5 + 0.5 * Math.sin(time * star.twinkleSpeed * 60 + star.phase);
+        ctx.fillStyle = `rgba(226, 232, 240, ${star.alpha * twinkle})`;
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+function drawPlanets() {
+    // Distant ringed purple planet
+    ctx.save();
+    const p1x = 165;
+    const p1y = 135;
+    const p1Grad = ctx.createRadialGradient(p1x - 16, p1y - 16, 8, p1x, p1y, 52);
+    p1Grad.addColorStop(0, '#c084fc');
+    p1Grad.addColorStop(0.55, '#6b21a8');
+    p1Grad.addColorStop(1, '#1e1b4b');
+
+    ctx.fillStyle = p1Grad;
+    ctx.beginPath();
+    ctx.arc(p1x, p1y, 50, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Planet ring
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(p1x, p1y, 82, 18, -0.25, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Distant cyan moon
+    const p2x = 780;
+    const p2y = 110;
+    const p2Grad = ctx.createRadialGradient(p2x - 8, p2y - 8, 4, p2x, p2y, 26);
+    p2Grad.addColorStop(0, '#67e8f9');
+    p2Grad.addColorStop(0.7, '#0284c7');
+    p2Grad.addColorStop(1, '#082f49');
+    ctx.fillStyle = p2Grad;
+    ctx.beginPath();
+    ctx.arc(p2x, p2y, 24, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+function drawCommunicationStation() {
+    const cx = canvas.width / 2;
+    const cy = canvas.height - 95;
+
+    ctx.save();
+    // Base platform
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx - 90, cy + 20, 180, 32, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Central tower
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.moveTo(cx - 24, cy + 20);
+    ctx.lineTo(cx - 10, cy - 35);
+    ctx.lineTo(cx + 10, cy - 35);
+    ctx.lineTo(cx + 24, cy + 20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Receiver dish
+    ctx.strokeStyle = '#22d3ee';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 45, 34, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.stroke();
+
+    // Glowing antenna core
+    const pulse = 6 + Math.sin(time * 0.08) * 2;
+    ctx.fillStyle = '#22d3ee';
+    ctx.shadowColor = '#22d3ee';
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 62, pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+}
+
+function drawAlienSignals() {
+    const cx = canvas.width / 2;
+    const cy = canvas.height - 157;
+
+    ctx.save();
+    for (let i = 0; i < 4; i++) {
+        const progress = ((time * 0.015) + i * 0.25) % 1;
+        const radius = 35 + progress * 220;
+        const alpha = (1 - progress) * 0.65;
+
+        ctx.strokeStyle = i % 2 === 0
+            ? `rgba(34, 211, 238, ${alpha})`
+            : `rgba(168, 85, 247, ${alpha})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function render() {
+    time += 1;
+    drawSpaceBackground();
+    drawStars();
+    drawPlanets();
+    drawAlienSignals();
+    drawCommunicationStation();
+
+    requestAnimationFrame(render);
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+    render();
+});

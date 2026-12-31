@@ -7,8 +7,27 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="game-container">
-        <canvas id="gameCanvas" width="960" height="600"></canvas>
+    <main class="game-shell">
+        <header class="terminal-header">
+            <div class="brand">
+                <span class="status-dot"></span>
+                <h1>G0183 // ALIEN SIGNAL</h1>
+            </div>
+            <div class="header-badges">
+                <span class="badge badge-cyan">SECTOR: ORION-7</span>
+                <span class="badge badge-purple">LINK: STANDBY</span>
+            </div>
+        </header>
+
+        <div class="canvas-frame">
+            <canvas id="gameCanvas" width="960" height="540"></canvas>
+        </div>
+
+        <footer class="terminal-controls">
+            <button class="neon-btn neon-btn-cyan" id="btnScan" type="button">SCAN SIGNAL</button>
+            <button class="neon-btn neon-btn-purple" id="btnCalibrate" type="button">CALIBRATE ARRAY</button>
+            <button class="neon-btn neon-btn-blue" id="btnBriefing" type="button">MISSION BRIEF</button>
+        </footer>
     </main>
     <script src="script.js"></script>
 </body>

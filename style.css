@@ -1,3 +1,14 @@
+:root {
+    --bg-void: #030612;
+    --bg-panel: rgba(10, 16, 36, 0.85);
+    --neon-blue: #38bdf8;
+    --neon-cyan: #22d3ee;
+    --neon-purple: #a855f7;
+    --text-primary: #e2e8f0;
+    --text-muted: #94a3b8;
+    --border-glow: rgba(56, 189, 248, 0.35);
+}
+
 * {
     margin: 0;
     padding: 0;
@@ -5,29 +16,167 @@
 }
 
 body {
-    background-color: #050814;
-    color: #e2e8f0;
+    background: radial-gradient(circle at 50% 20%, #0d1530 0%, var(--bg-void) 75%);
+    color: var(--text-primary);
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     display: flex;
     justify-content: center;
     align-items: center;
     min-height: 100vh;
-    overflow: hidden;
-}
-
-.game-container {
-    display: flex;
-    justify-content: center;
-    align-items: center;
     padding: 16px;
 }
 
+.game-shell {
+    width: 100%;
+    max-width: 992px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-glow);
+    border-radius: 14px;
+    padding: 16px;
+    box-shadow:
+        0 0 40px rgba(34, 211, 238, 0.12),
+        0 0 80px rgba(168, 85, 247, 0.08),
+        inset 0 0 24px rgba(56, 189, 248, 0.05);
+    backdrop-filter: blur(8px);
+}
+
+.terminal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid rgba(56, 189, 248, 0.2);
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.brand h1 {
+    font-size: 1.15rem;
+    letter-spacing: 2px;
+    font-weight: 700;
+    background: linear-gradient(90deg, var(--neon-cyan), var(--neon-blue), var(--neon-purple));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background-color: var(--neon-cyan);
+    box-shadow: 0 0 10px var(--neon-cyan);
+    animation: pulseDot 1.8s infinite ease-in-out;
+}
+
+@keyframes pulseDot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+.header-badges {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.badge {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 1px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.8);
+}
+
+.badge-cyan {
+    color: var(--neon-cyan);
+    border: 1px solid rgba(34, 211, 238, 0.4);
+}
+
+.badge-purple {
+    color: var(--neon-purple);
+    border: 1px solid rgba(168, 85, 247, 0.4);
+}
+
+.canvas-frame {
+    position: relative;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    box-shadow: 0 0 24px rgba(56, 189, 248, 0.15);
+}
+
 #gameCanvas {
-    background-color: #090d1f;
-    border: 2px solid #1e293b;
-    border-radius: 8px;
-    box-shadow: 0 0 30px rgba(56, 189, 248, 0.15);
-    max-width: 100%;
-    height: auto;
     display: block;
+    width: 100%;
+    height: auto;
+    background-color: #040714;
+}
+
+.terminal-controls {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+}
+
+.neon-btn {
+    padding: 10px 20px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    border-radius: 8px;
+    cursor: pointer;
+    background: rgba(10, 18, 40, 0.9);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.neon-btn:hover {
+    transform: translateY(-2px);
+}
+
+.neon-btn:active {
+    transform: translateY(0);
+}
+
+.neon-btn-cyan {
+    color: var(--neon-cyan);
+    border: 1px solid var(--neon-cyan);
+    box-shadow: 0 0 12px rgba(34, 211, 238, 0.25);
+}
+
+.neon-btn-cyan:hover {
+    background: rgba(34, 211, 238, 0.14);
+    box-shadow: 0 0 20px rgba(34, 211, 238, 0.5);
+}
+
+.neon-btn-purple {
+    color: var(--neon-purple);
+    border: 1px solid var(--neon-purple);
+    box-shadow: 0 0 12px rgba(168, 85, 247, 0.25);
+}
+
+.neon-btn-purple:hover {
+    background: rgba(168, 85, 247, 0.14);
+    box-shadow: 0 0 20px rgba(168, 85, 247, 0.5);
+}
+
+.neon-btn-blue {
+    color: var(--neon-blue);
+    border: 1px solid var(--neon-blue);
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
+}
+
+.neon-btn-blue:hover {
+    background: rgba(56, 189, 248, 0.14);
+    box-shadow: 0 0 20px rgba(56, 189, 248, 0.5);
 }
