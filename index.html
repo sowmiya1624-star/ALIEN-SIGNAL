@@ -14,19 +14,92 @@
                 <h1>G0183 // ALIEN SIGNAL</h1>
             </div>
             <div class="header-badges">
-                <span class="badge badge-cyan">SECTOR: ORION-7</span>
-                <span class="badge badge-purple">LINK: STANDBY</span>
+                <span class="badge badge-cyan" id="badgeSector">SECTOR: ORION-7</span>
+                <span class="badge badge-purple" id="badgeStatus">LINK: STANDBY</span>
             </div>
         </header>
 
         <div class="canvas-frame">
             <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+            <!-- Main Menu Overlay -->
+            <section class="ui-overlay" id="mainMenu">
+                <div class="menu-card">
+                    <p class="menu-kicker">DEEP SPACE COMMUNICATION TERMINAL</p>
+                    <h2 class="menu-title">G0183 Alien Signal</h2>
+                    <p class="menu-subtitle">Decode alien transmissions while avoiding cosmic interference.</p>
+
+                    <div class="menu-buttons">
+                        <button class="neon-btn neon-btn-cyan" id="btnPlay" type="button">Play Game</button>
+                        <button class="neon-btn neon-btn-purple" id="btnLevels" type="button">Level Selection</button>
+                        <button class="neon-btn neon-btn-blue" id="btnHowTo" type="button">How to Play</button>
+                        <button class="neon-btn neon-btn-cyan" id="btnSound" type="button">Sound: ON</button>
+                        <button class="neon-btn neon-btn-purple" id="btnAbout" type="button">About Game</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- How to Play Overlay -->
+            <section class="ui-overlay hidden" id="howToPanel">
+                <div class="menu-card panel-wide">
+                    <h2 class="panel-title">How to Play</h2>
+                    <ul class="info-list">
+                        <li><strong>Receive Signal:</strong> Watch incoming alien symbol sequences and frequency waves.</li>
+                        <li><strong>Decode Accurately:</strong> Match the correct alien symbols before the transmission window closes.</li>
+                        <li><strong>Avoid Interference:</strong> Dodge solar flares, static bursts, and corrupted packets.</li>
+                        <li><strong>Progress:</strong> Complete all 4 space sectors with increasing signal speed and interference.</li>
+                    </ul>
+                    <button class="neon-btn neon-btn-cyan back-btn" data-back type="button">Back to Menu</button>
+                </div>
+            </section>
+
+            <!-- Level Selection Overlay -->
+            <section class="ui-overlay hidden" id="levelPanel">
+                <div class="menu-card panel-wide">
+                    <h2 class="panel-title">Level Selection</h2>
+                    <div class="level-grid">
+                        <button class="level-card" data-level="1" type="button">
+                            <span class="level-num">LEVEL 1</span>
+                            <span class="level-name">Orion Relay</span>
+                            <span class="level-desc">Basic signal decoding</span>
+                        </button>
+                        <button class="level-card" data-level="2" type="button">
+                            <span class="level-num">LEVEL 2</span>
+                            <span class="level-name">Nebula Drift</span>
+                            <span class="level-desc">Static interference</span>
+                        </button>
+                        <button class="level-card" data-level="3" type="button">
+                            <span class="level-num">LEVEL 3</span>
+                            <span class="level-name">Pulsar Core</span>
+                            <span class="level-desc">High-speed bursts</span>
+                        </button>
+                        <button class="level-card" data-level="4" type="button">
+                            <span class="level-num">LEVEL 4</span>
+                            <span class="level-name">Void Horizon</span>
+                            <span class="level-desc">Master transmission</span>
+                        </button>
+                    </div>
+                    <button class="neon-btn neon-btn-cyan back-btn" data-back type="button">Back to Menu</button>
+                </div>
+            </section>
+
+            <!-- About Game Overlay -->
+            <section class="ui-overlay hidden" id="aboutPanel">
+                <div class="menu-card panel-wide">
+                    <h2 class="panel-title">About Game</h2>
+                    <p class="about-text">
+                        <strong>G0183: Alien Signal</strong> is a 2D space puzzle game built with HTML5 Canvas, CSS3, and JavaScript.
+                        As a deep-space communication specialist, your mission is to intercept, decode, and stabilize
+                        extraterrestrial signals across four increasingly hazardous sectors.
+                    </p>
+                    <p class="about-meta">Project: G0183 | Genre: Space Puzzle | 4 Playable Levels</p>
+                    <button class="neon-btn neon-btn-cyan back-btn" data-back type="button">Back to Menu</button>
+                </div>
+            </section>
         </div>
 
         <footer class="terminal-controls">
-            <button class="neon-btn neon-btn-cyan" id="btnScan" type="button">SCAN SIGNAL</button>
-            <button class="neon-btn neon-btn-purple" id="btnCalibrate" type="button">CALIBRATE ARRAY</button>
-            <button class="neon-btn neon-btn-blue" id="btnBriefing" type="button">MISSION BRIEF</button>
+            <button class="neon-btn neon-btn-blue hidden" id="btnReturnMenu" type="button">MAIN MENU</button>
         </footer>
     </main>
     <script src="script.js"></script>
