@@ -275,6 +275,7 @@ const decoderButtons = ALIEN_SYMBOLS.map((item, idx) => ({
 }));
 
 let time = 0;
+let lastFrameTimestamp = null;
 
 function generateStaticObstacles() {
     if (gameState.currentLevel === 1) {
@@ -571,6 +572,12 @@ function drawGameplayUI() {
     ctx.font = 'bold 15px "Segoe UI", sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText(`LEVEL ${gameState.currentLevel}  MISSES ${gameState.mistakes}/${gameState.maxIntegrity}`, 40, 46);
+    for (let i = 0; i < gameState.maxIntegrity; i++) {
+        ctx.fillStyle = i < gameState.integrity ? '#4ade80' : '#f87171';
+        ctx.beginPath();
+        ctx.arc(242 + i * 14, 42, 4, 0, Math.PI * 2);
+        ctx.fill();
+    }
 
     ctx.fillStyle = '#e2e8f0';
     ctx.textAlign = 'center';
@@ -653,7 +660,9 @@ function drawGameplayUI() {
 
     // Alien Message Display + Signal Clue
     const seqLen = gameState.signalSequence.length;
-    const boxW = gameState.phase === 'reconstruct' ? 900 : Math.max(320, seqLen * 68 + 60);
+    const boxW = gameState.phase === 'reconstruct'
+        ? 900
+        : gameState.currentLevel === 4 ? 560 : Math.max(320, seqLen * 68 + 60);
     ctx.fillStyle = 'rgba(9, 15, 34, 0.9)';
     ctx.strokeStyle = gameState.phase === 'decode' ? '#a855f7' : '#4ade80';
     ctx.lineWidth = 1.5;
@@ -749,7 +758,6 @@ function drawGameplayUI() {
 
     // Signal interruption flash effect
     if (gameState.interruptionTimer > 0) {
-        gameState.interruptionTimer -= 1;
         ctx.fillStyle = `rgba(248, 113, 113, ${gameState.interruptionTimer * 0.015})`;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
@@ -768,7 +776,6 @@ function drawGameplayUI() {
 
     // Feedback message
     if (gameState.feedbackTimer > 0) {
-        gameState.feedbackTimer -= 1;
         ctx.fillStyle = gameState.feedbackColor;
         ctx.font = 'bold 15px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
@@ -817,9 +824,24 @@ function drawGameplayUI() {
     ctx.restore();
 }
 
-function render() {
-    time += 1;
-    updateRoutePhase();
+function render(timestamp = 0) {
+    const elapsedSeconds = lastFrameTimestamp === null
+        ? 0
+        : Math.min((timestamp - lastFrameTimestamp) / 1000, 0.25);
+    const frameScale = elapsedSeconds * 60;
+    lastFrameTimestamp = timestamp;
+
+    if (gameState.screen !== 'paused') time += frameScale;
+    if (gameState.screen === 'playing') {
+        gameState.timeRemaining = Math.max(0, gameState.timeRemaining - elapsedSeconds);
+        gameState.feedbackTimer = Math.max(0, gameState.feedbackTimer - frameScale);
+        gameState.interruptionTimer = Math.max(0, gameState.interruptionTimer - frameScale);
+        if (gameState.timeRemaining <= 0) {
+            failCurrentLevel('MISSION TIME EXPIRED');
+        }
+    }
+
+    updateRoutePhase(frameScale);
     drawSpaceBackground();
     drawStars();
     drawPlanets();
@@ -832,12 +854,36 @@ function render() {
 
 function retryCurrentLevel() {
     gameState.screen = 'playing';
-    gameState.score = 0;
+    gameState.score = gameState.levelStartingScore;
+    gameState.levelScore = 0;
     gameState.decodedCount = 0;
     gameState.integrity = gameState.maxIntegrity;
+    gameState.mistakes = 0;
+    gameState.failureReason = '';
+    gameState.timeRemaining = LEVEL_TIME_LIMITS[gameState.currentLevel];
     gameState.reconstructionProgress = 0;
     gameState.feedbackTimer = 0;
     generateSignalSequence(Math.min(3 + Math.floor(gameState.currentLevel / 2), 5));
+    document.getElementById('pausePanel').classList.add('hidden');
+    syncGameplayControls();
+    startBackgroundMusic();
+}
+
+function pauseGame() {
+    if (gameState.screen !== 'playing') return;
+    gameState.screen = 'paused';
+    gameState.keysPressed = {};
+    document.getElementById('pausePanel').classList.remove('hidden');
+    stopBackgroundMusic();
+    syncGameplayControls();
+}
+
+function resumeGame() {
+    if (gameState.screen !== 'paused') return;
+    gameState.screen = 'playing';
+    document.getElementById('pausePanel').classList.add('hidden');
+    syncGameplayControls();
+    startBackgroundMusic();
 }
 
 function setupControls() {
