@@ -77,6 +77,7 @@ function refreshLevelProgressUI() {
 }
 
 function completeCurrentLevel() {
+    awardPoints(500 * gameState.currentLevel + Math.max(0, Math.ceil(gameState.timeRemaining)) * 5);
     gameState.screen = 'levelComplete';
     gameState.signalActive = false;
     completedLevels.add(gameState.currentLevel);
@@ -86,6 +87,7 @@ function completeCurrentLevel() {
     playTone(740, 0.2, 'sine');
     playTone(980, 0.26, 'sine', 0.035);
     refreshLevelProgressUI();
+    syncGameplayControls();
 }
 
 function saveProgress() {
@@ -142,6 +144,117 @@ const gameState = {
 
 let audioContext = null;
 let backgroundOscillators = [];
+
+function getAudioContext() {
+    if (!gameState.soundEnabled) return null;
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) return null;
+
+    if (!audioContext) audioContext = new AudioContextConstructor();
+    if (audioContext.state === 'suspended') {
+        audioContext.resume().catch((error) => console.error('Unable to resume audio.', error));
+    }
+    return audioContext;
+}
+
+function playTone(frequency, duration, waveform = 'sine', volume = 0.045) {
+    const audio = getAudioContext();
+    if (!audio) return;
+
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    const startTime = audio.currentTime;
+    oscillator.type = waveform;
+    oscillator.frequency.setValueAtTime(frequency, startTime);
+    gain.gain.setValueAtTime(0.0001, startTime);
+    gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+    oscillator.connect(gain);
+    gain.connect(audio.destination);
+    oscillator.start(startTime);
+    oscillator.stop(startTime + duration);
+}
+
+function startBackgroundMusic() {
+    if (backgroundOscillators.length || !getAudioContext()) return;
+    const audio = getAudioContext();
+    [55, 82.4].forEach((frequency, index) => {
+        const oscillator = audio.createOscillator();
+        const gain = audio.createGain();
+        oscillator.type = 'sine';
+        oscillator.frequency.value = frequency;
+        gain.gain.value = index === 0 ? 0.012 : 0.007;
+        oscillator.connect(gain);
+        gain.connect(audio.destination);
+        oscillator.start();
+        backgroundOscillators.push({ oscillator, gain });
+    });
+}
+
+function stopBackgroundMusic() {
+    backgroundOscillators.forEach(({ oscillator, gain }) => {
+        if (audioContext) {
+            gain.gain.cancelScheduledValues(audioContext.currentTime);
+            gain.gain.setTargetAtTime(0.0001, audioContext.currentTime, 0.04);
+            oscillator.stop(audioContext.currentTime + 0.2);
+        }
+    });
+    backgroundOscillators = [];
+}
+
+function awardPoints(points) {
+    gameState.score += points;
+    gameState.levelScore += points;
+}
+
+function failCurrentLevel(reason) {
+    gameState.screen = 'levelFailed';
+    gameState.failureReason = reason;
+    gameState.signalActive = false;
+    stopBackgroundMusic();
+    syncGameplayControls();
+}
+
+function registerMistake(reason) {
+    gameState.mistakes += 1;
+    gameState.signalMistakes += 1;
+    gameState.integrity -= 1;
+    gameState.interruptionTimer = 18;
+    playTone(150, 0.18, 'sawtooth', 0.035);
+    if (gameState.integrity <= 0) {
+        failCurrentLevel(reason);
+        return false;
+    }
+    setFeedback(`${reason} — ${gameState.integrity} INTEGRITY LEFT`, '#f87171');
+    return true;
+}
+
+function syncGameplayControls() {
+    const active = gameState.screen === 'playing';
+    const routeActive = active && gameState.phase === 'route';
+    document.getElementById('btnPause').classList.toggle('hidden', !active);
+    document.getElementById('btnSteerLeft').classList.toggle('hidden', !routeActive);
+    document.getElementById('btnSteerRight').classList.toggle('hidden', !routeActive);
+    if (!active) {
+        document.getElementById('pausePanel').classList.add('hidden');
+    }
+}
+
+function getMissionObjective() {
+    if (gameState.phase === 'decode') {
+        return gameState.currentLevel === 4
+            ? `DECRYPT SIGNAL ${gameState.decodedCount + 1} / ${gameState.targetDecoded}: SHIFT BACK THE DISPLAYED KEY`
+            : `DECODE SIGNAL ${gameState.decodedCount + 1} / ${gameState.targetDecoded} IN THE DISPLAYED ORDER`;
+    }
+    if (gameState.phase === 'route') return 'STEER THE PACKET AROUND RED HAZARDS TO THE RECEIVER';
+    return 'REBUILD THE FINAL MESSAGE BY SELECTING FRAGMENTS IN TRANSMISSION ORDER';
+}
+
+function formatTime(seconds) {
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = Math.ceil(seconds % 60);
+    return `${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`;
+}
 
 const stars = Array.from({ length: 140 }, () => ({
     x: Math.random() * canvas.width,
@@ -203,6 +316,7 @@ function generateSignalSequence(length = 3) {
     }
     gameState.signalSequence = seq;
     gameState.playerProgress = 0;
+    gameState.signalMistakes = 0;
     gameState.phase = 'decode';
     gameState.cipherShift = gameState.currentLevel === 4 ? (gameState.decodedCount % 3) + 1 : 0;
     gameState.signalActive = true;
@@ -228,31 +342,24 @@ function handleSymbolInput(symbolIndex) {
     const expected = gameState.signalSequence[gameState.playerProgress];
     if (symbolIndex === expected) {
         gameState.playerProgress += 1;
+        awardPoints(25 * gameState.currentLevel);
+        playTone(520 + symbolIndex * 90, 0.07, 'triangle', 0.025);
         setFeedback('SYMBOL LOCKED', '#22d3ee');
 
         if (gameState.playerProgress >= gameState.signalSequence.length) {
             gameState.phase = 'route';
             gameState.routePacket = {
-        x: canvas.width / 2,
-        y: 175,
-        radius: 11,
-        speedY: gameState.currentLevel >= 4 ? 2.6 : gameState.currentLevel >= 2 ? 2.3 : 1.9
-    };
+                x: canvas.width / 2,
+                y: 175,
+                radius: 11,
+                speedY: gameState.currentLevel >= 4 ? 2.6 : gameState.currentLevel >= 2 ? 2.3 : 1.9
+            };
+            syncGameplayControls();
             setFeedback('STEP 2: GUIDE SIGNAL TO DISH (← / →)', '#4ade80');
         }
     } else {
         gameState.playerProgress = 0;
-        if (gameState.currentLevel >= 3) {
-            gameState.integrity -= 1;
-            gameState.interruptionTimer = 15;
-            if (gameState.integrity <= 0) {
-                gameState.screen = 'levelFailed';
-                gameState.signalActive = false;
-                setFeedback('DECODING FAILED — INTEGRITY LOST', '#f87171');
-                return;
-            }
-        }
-        setFeedback('SIGNAL MISMATCH — TRY AGAIN', '#f87171');
+        registerMistake('SIGNAL MISMATCH');
     }
 }
 

@@ -653,3 +653,104 @@ kbd {
     background: rgba(56, 189, 248, 0.14);
     box-shadow: 0 0 20px rgba(56, 189, 248, 0.5);
 }
+
+.level-status,
+.level-best-score {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+}
+
+.level-status {
+    margin-top: 4px;
+    color: var(--neon-blue);
+}
+
+.level-best-score {
+    color: var(--text-muted);
+}
+
+.level-card.is-completed {
+    border-color: rgba(74, 222, 128, 0.55);
+}
+
+.level-card.is-completed .level-status {
+    color: #4ade80;
+}
+
+.level-card:disabled {
+    cursor: not-allowed;
+    opacity: 0.58;
+}
+
+.level-card:disabled:hover {
+    transform: none;
+    border-color: rgba(56, 189, 248, 0.35);
+    box-shadow: none;
+}
+
+.level-card:disabled .level-status {
+    color: #f87171;
+}
+
+.terminal-controls .neon-btn {
+    min-width: 120px;
+    touch-action: none;
+}
+
+#gameCanvas {
+    touch-action: manipulation;
+}
+
+@media (max-width: 700px) {
+    body {
+        padding: 8px;
+        align-items: flex-start;
+    }
+
+    .game-shell {
+        padding: 10px;
+    }
+
+    .brand h1 {
+        font-size: 0.95rem;
+        letter-spacing: 1px;
+    }
+
+    .header-badges {
+        width: 100%;
+    }
+
+    .badge {
+        font-size: 0.65rem;
+    }
+
+    .level-grid,
+    .howto-grid,
+    .controls-list {
+        grid-template-columns: 1fr;
+    }
+
+    .ui-overlay {
+        padding: 8px;
+    }
+
+    .menu-card {
+        padding: 18px 14px;
+    }
+
+    .menu-title {
+        font-size: 1.5rem;
+    }
+
+    .terminal-controls {
+        gap: 8px;
+    }
+
+    .terminal-controls .neon-btn {
+        min-width: 0;
+        flex: 1 1 40%;
+        padding: 10px 8px;
+        font-size: 0.72rem;
+    }
+}

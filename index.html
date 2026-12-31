@@ -96,29 +96,47 @@
                         <button class="level-card" data-level="1" type="button">
                             <span class="level-num">LEVEL 1</span>
                             <span class="level-name">Orion Relay</span>
-                            <span class="level-desc">Basic signal decoding</span>
+                            <span class="level-desc">Easy · Static interference</span>
                             <span class="level-status" data-level-status>AVAILABLE</span>
+                            <span class="level-best-score" data-level-best>BEST SCORE: —</span>
                         </button>
                         <button class="level-card" data-level="2" type="button">
                             <span class="level-num">LEVEL 2</span>
                             <span class="level-name">Nebula Drift</span>
-                            <span class="level-desc">Static interference</span>
+                            <span class="level-desc">Normal · Moving interference</span>
                             <span class="level-status" data-level-status>LOCKED</span>
+                            <span class="level-best-score" data-level-best>BEST SCORE: —</span>
                         </button>
                         <button class="level-card" data-level="3" type="button">
                             <span class="level-num">LEVEL 3</span>
                             <span class="level-name">Pulsar Core</span>
-                            <span class="level-desc">High-speed bursts</span>
+                            <span class="level-desc">Hard · Encrypted sequences</span>
                             <span class="level-status" data-level-status>LOCKED</span>
+                            <span class="level-best-score" data-level-best>BEST SCORE: —</span>
                         </button>
                         <button class="level-card" data-level="4" type="button">
                             <span class="level-num">LEVEL 4</span>
                             <span class="level-name">Void Horizon</span>
-                            <span class="level-desc">Cipher, delivery, final message</span>
+                            <span class="level-desc">Expert · Final cipher and message</span>
                             <span class="level-status" data-level-status>LOCKED</span>
+                            <span class="level-best-score" data-level-best>BEST SCORE: —</span>
                         </button>
                     </div>
+                    <button class="neon-btn neon-btn-blue back-btn" id="btnResetProgress" type="button">Reset Saved Progress</button>
                     <button class="neon-btn neon-btn-cyan back-btn" data-back type="button">Back to Menu</button>
+                </div>
+            </section>
+
+            <!-- Pause Menu Overlay -->
+            <section class="ui-overlay hidden" id="pausePanel">
+                <div class="menu-card">
+                    <p class="menu-kicker">MISSION PAUSED</p>
+                    <h2 class="panel-title">Signal on Hold</h2>
+                    <div class="menu-buttons">
+                        <button class="neon-btn neon-btn-cyan" id="btnResume" type="button">Resume</button>
+                        <button class="neon-btn neon-btn-purple" id="btnRestart" type="button">Restart Level</button>
+                        <button class="neon-btn neon-btn-blue" id="btnPauseMenu" type="button">Return to Main Menu</button>
+                    </div>
                 </div>
             </section>
 
@@ -138,6 +156,9 @@
         </div>
 
         <footer class="terminal-controls">
+            <button class="neon-btn neon-btn-blue hidden" id="btnSteerLeft" type="button" aria-label="Steer signal left">← LEFT</button>
+            <button class="neon-btn neon-btn-blue hidden" id="btnSteerRight" type="button" aria-label="Steer signal right">RIGHT →</button>
+            <button class="neon-btn neon-btn-purple hidden" id="btnPause" type="button">PAUSE</button>
             <button class="neon-btn neon-btn-cyan hidden" id="btnNextLevel" type="button">NEXT LEVEL</button>
             <button class="neon-btn neon-btn-blue hidden" id="btnReturnMenu" type="button">MAIN MENU</button>
         </footer>
