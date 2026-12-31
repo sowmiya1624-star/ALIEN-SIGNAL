@@ -2,6 +2,7 @@ const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
 const FINAL_MESSAGE_WORDS = ['PEACE', 'ACROSS', 'THE', 'COSMOS', 'WE', 'UNITE'];
+const FINAL_FRAGMENT_OPTIONS = ['COSMOS', 'PEACE', 'UNITE', 'THE', 'ACROSS', 'WE'];
 
 const ALIEN_SYMBOLS = [
     { id: 0, symbol: '◈', label: 'ALPHA', color: '#22d3ee', key: '1' },
@@ -18,9 +19,12 @@ const gameState = {
     decodedCount: 0,
     targetDecoded: 3,
     integrity: 3,
+    maxIntegrity: 3,
     phase: 'decode', // 'decode' | 'route'
     signalSequence: [],
+    cipherShift: 0,
     playerProgress: 0,
+    reconstructionProgress: 0,
     signalActive: false,
     signalPacketY: 90,
     routePacket: { x: canvas.width / 2, y: 170, radius: 11, speedY: 2.0 },
@@ -93,6 +97,7 @@ function generateSignalSequence(length = 3) {
     gameState.signalSequence = seq;
     gameState.playerProgress = 0;
     gameState.phase = 'decode';
+    gameState.cipherShift = gameState.currentLevel === 4 ? (gameState.decodedCount % 3) + 1 : 0;
     gameState.signalActive = true;
     gameState.signalPacketY = 95;
     gameState.routePacket = {
@@ -320,8 +325,14 @@ function updateRoutePhase() {
         gameState.decodedCount += 1;
 
         if (gameState.decodedCount >= gameState.targetDecoded) {
-            gameState.screen = 'levelComplete';
-            gameState.signalActive = false;
+            if (gameState.currentLevel === 4) {
+                gameState.phase = 'reconstruct';
+                gameState.staticObstacles = [];
+                setFeedback('FINAL STAGE: REBUILD THE MESSAGE IN TRANSMISSION ORDER', '#22d3ee');
+            } else {
+                gameState.screen = 'levelComplete';
+                gameState.signalActive = false;
+            }
         } else {
             setFeedback('SIGNAL DELIVERED! NEXT TRANSMISSION', '#4ade80');
             generateSignalSequence(Math.min(3 + Math.floor(gameState.currentLevel / 2), 5));
@@ -347,7 +358,7 @@ function drawGameplayUI() {
     ctx.fillStyle = '#22d3ee';
     ctx.font = 'bold 15px "Segoe UI", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`LEVEL ${gameState.currentLevel} — INTEGRITY: ${'●'.repeat(Math.max(0, gameState.integrity))}${'○'.repeat(Math.max(0, 3 - gameState.integrity))}`, 44, 46);
+    ctx.fillText(`LEVEL ${gameState.currentLevel} — INTEGRITY: ${'●'.repeat(Math.max(0, gameState.integrity))}${'○'.repeat(Math.max(0, gameState.maxIntegrity - gameState.integrity))}`, 44, 46);
 
     ctx.fillStyle = '#e2e8f0';
     ctx.textAlign = 'center';
@@ -391,7 +402,7 @@ function drawGameplayUI() {
 
         ctx.fillStyle = '#94a3b8';
         ctx.font = '14px "Segoe UI", sans-serif';
-        ctx.fillText('Press [R] or click anywhere to Retry Level', cx, 322);
+        ctx.fillText(isWin ? 'Press [R] or click anywhere to play again' : 'Press [R] or click anywhere to Retry Level', cx, 322);
         ctx.restore();
         return;
     }
@@ -411,13 +422,27 @@ function drawGameplayUI() {
     ctx.font = 'bold 11px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
     const stepLabel = gameState.phase === 'decode'
-        ? 'STEP 1: DECODE ALIEN SIGNAL (CLICK OR PRESS 1-4)'
-        : 'STEP 2: GUIDE SIGNAL TO DISH (← / → OR A / D)';
+        ? gameState.currentLevel === 4
+            ? `STAGE 1: DECRYPT — SHIFT BACK ${gameState.cipherShift}, THEN ENTER THE SYMBOLS`
+            : 'STEP 1: DECODE ALIEN SIGNAL (CLICK OR PRESS 1-4)'
+        : gameState.phase === 'route'
+            ? 'STEP 2: GUIDE SIGNAL TO DISH (← / → OR A / D)'
+            : 'STAGE 3: REBUILD THE MESSAGE — SELECT FRAGMENTS IN TRANSMISSION ORDER';
     ctx.fillText(stepLabel, cx, 94);
 
-    const startX = cx - ((seqLen - 1) * 60) / 2;
-    gameState.signalSequence.forEach((symIdx, i) => {
-        const sym = ALIEN_SYMBOLS[symIdx];
+    if (gameState.phase === 'reconstruct') {
+        const rebuilt = FINAL_MESSAGE_WORDS.slice(0, gameState.reconstructionProgress).join(' ');
+        ctx.fillStyle = '#22d3ee';
+        ctx.font = 'bold 13px "Segoe UI", sans-serif';
+        ctx.fillText(`FRAGMENTS: ${rebuilt || '—'}${'  ·  ____'.repeat(FINAL_MESSAGE_WORDS.length - gameState.reconstructionProgress)}`, cx, 132);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '11px "Segoe UI", sans-serif';
+        ctx.fillText('A wrong fragment costs 1 integrity; correct fragments stay locked in.', cx, 152);
+    } else {
+        const startX = cx - ((seqLen - 1) * 60) / 2;
+        gameState.signalSequence.forEach((symIdx, i) => {
+            const cipherSymbolIndex = (symIdx + gameState.cipherShift) % ALIEN_SYMBOLS.length;
+            const sym = ALIEN_SYMBOLS[gameState.currentLevel === 4 ? cipherSymbolIndex : symIdx];
         const jitterX = (gameState.currentLevel >= 3 && i >= gameState.playerProgress)
             ? Math.sin(time * 0.25 + i * 2) * 1.8
             : 0;
@@ -441,25 +466,24 @@ function drawGameplayUI() {
         }
         ctx.fillText(sym.symbol, x, y + 6);
         ctx.globalAlpha = prevAlpha;
-    });
+        });
 
-    // Signal Clue (hidden in Level 3+ for encrypted decoding)
-    if (gameState.currentLevel < 3) {
-        const clueText = gameState.signalSequence
-            .map((idx) => ALIEN_SYMBOLS[idx].label)
-            .join('  •  ');
-        ctx.fillStyle = '#38bdf8';
-        ctx.font = '11px "Segoe UI", sans-serif';
-        ctx.fillText(`CLUE: ${clueText}`, cx, 152);
-    } else if (gameState.currentLevel === 4) {
-        const words = FINAL_MESSAGE_WORDS.slice(0, gameState.decodedCount).join(' ') || '...';
-        ctx.fillStyle = '#22d3ee';
-        ctx.font = 'bold 11px "Segoe UI", sans-serif';
-        ctx.fillText(`RECONSTRUCTED: ${words}`, cx, 152);
-    } else {
-        ctx.fillStyle = '#f472b6';
-        ctx.font = 'bold 11px "Segoe UI", sans-serif';
-        ctx.fillText('ENCRYPTED TRANSMISSION — MATCH SYMBOLS DIRECTLY', cx, 152);
+        if (gameState.currentLevel < 3) {
+            const clueText = gameState.signalSequence
+                .map((idx) => ALIEN_SYMBOLS[idx].label)
+                .join('  •  ');
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = '11px "Segoe UI", sans-serif';
+            ctx.fillText(`CLUE: ${clueText}`, cx, 152);
+        } else if (gameState.currentLevel === 4) {
+            ctx.fillStyle = '#22d3ee';
+            ctx.font = 'bold 11px "Segoe UI", sans-serif';
+            ctx.fillText(`KEY: CIPHER CHANNEL = SOURCE CHANNEL + ${gameState.cipherShift} (WRAP AFTER DELTA)`, cx, 152);
+        } else {
+            ctx.fillStyle = '#f472b6';
+            ctx.font = 'bold 11px "Segoe UI", sans-serif';
+            ctx.fillText('ENCRYPTED TRANSMISSION — MATCH SYMBOLS DIRECTLY', cx, 152);
+        }
     }
 
     // Static & moving communication obstacles with hazard animation
@@ -507,24 +531,43 @@ function drawGameplayUI() {
         ctx.fillText(gameState.feedbackText, cx, canvas.height - 96);
     }
 
-    // Signal Decoding Interface (4 interactive buttons)
-    for (const btn of decoderButtons) {
-        ctx.fillStyle = 'rgba(10, 18, 40, 0.92)';
-        ctx.strokeStyle = btn.color;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 10);
-        ctx.fill();
-        ctx.stroke();
+    if (gameState.phase === 'reconstruct') {
+        FINAL_FRAGMENT_OPTIONS.forEach((word, index) => {
+            const x = 54 + index * 142;
+            const y = canvas.height - 78;
+            const isUsed = FINAL_MESSAGE_WORDS.slice(0, gameState.reconstructionProgress).includes(word);
+            ctx.fillStyle = isUsed ? 'rgba(74, 222, 128, 0.15)' : 'rgba(10, 18, 40, 0.92)';
+            ctx.strokeStyle = isUsed ? '#4ade80' : '#22d3ee';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(x, y, 128, 56, 10);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = isUsed ? '#4ade80' : '#22d3ee';
+            ctx.font = 'bold 14px "Segoe UI", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(isUsed ? '✓' : word, x + 64, y + 34);
+        });
+    } else {
+        // Signal decoding interface (four interactive symbol buttons).
+        for (const btn of decoderButtons) {
+            ctx.fillStyle = 'rgba(10, 18, 40, 0.92)';
+            ctx.strokeStyle = btn.color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 10);
+            ctx.fill();
+            ctx.stroke();
 
-        ctx.fillStyle = btn.color;
-        ctx.font = 'bold 22px "Segoe UI", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(btn.symbol, btn.x + btn.w / 2, btn.y + 30);
+            ctx.fillStyle = btn.color;
+            ctx.font = 'bold 22px "Segoe UI", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(btn.symbol, btn.x + btn.w / 2, btn.y + 30);
 
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = 'bold 11px "Segoe UI", sans-serif';
-        ctx.fillText(`[${btn.key}] ${btn.label}`, btn.x + btn.w / 2, btn.y + 48);
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 11px "Segoe UI", sans-serif';
+            ctx.fillText(`[${btn.key}] ${btn.label}`, btn.x + btn.w / 2, btn.y + 48);
+        }
     }
 
     ctx.restore();
@@ -547,7 +590,8 @@ function retryCurrentLevel() {
     gameState.screen = 'playing';
     gameState.score = 0;
     gameState.decodedCount = 0;
-    gameState.integrity = 3;
+    gameState.integrity = gameState.maxIntegrity;
+    gameState.reconstructionProgress = 0;
     gameState.feedbackTimer = 0;
     generateSignalSequence(Math.min(3 + Math.floor(gameState.currentLevel / 2), 5));
 }
@@ -556,6 +600,42 @@ function setupControls() {
     canvas.addEventListener('click', (e) => {
         if (gameState.screen === 'levelComplete' || gameState.screen === 'levelFailed') {
             retryCurrentLevel();
+            return;
+        }
+        if (gameState.screen === 'playing' && gameState.phase === 'reconstruct') {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const mx = (e.clientX - rect.left) * scaleX;
+            const my = (e.clientY - rect.top) * scaleY;
+            const optionIndex = FINAL_FRAGMENT_OPTIONS.findIndex((_, index) => {
+                const x = 54 + index * 142;
+                const y = canvas.height - 78;
+                return mx >= x && mx <= x + 128 && my >= y && my <= y + 56;
+            });
+            if (optionIndex >= 0) {
+                const selectedWord = FINAL_FRAGMENT_OPTIONS[optionIndex];
+                const expectedWord = FINAL_MESSAGE_WORDS[gameState.reconstructionProgress];
+                if (selectedWord === expectedWord) {
+                    gameState.reconstructionProgress += 1;
+                    setFeedback('FRAGMENT VERIFIED', '#4ade80');
+                    if (gameState.reconstructionProgress === FINAL_MESSAGE_WORDS.length) {
+                        gameState.screen = 'levelComplete';
+                        gameState.signalActive = false;
+                        gameState.score += 1000;
+                    }
+                } else {
+                    gameState.integrity -= 1;
+                    gameState.interruptionTimer = 15;
+                    if (gameState.integrity <= 0) {
+                        gameState.screen = 'levelFailed';
+                        gameState.signalActive = false;
+                        setFeedback('MESSAGE ORDER FAILED — INTEGRITY LOST', '#f87171');
+                        return;
+                    }
+                    setFeedback(`WRONG FRAGMENT — ${gameState.integrity} INTEGRITY LEFT`, '#f87171');
+                }
+            }
             return;
         }
         if (gameState.screen !== 'playing' || gameState.phase !== 'decode') return;
@@ -615,7 +695,9 @@ function setupMenu() {
         gameState.score = 0;
         gameState.decodedCount = 0;
         gameState.targetDecoded = levelNumber === 1 ? 3 : levelNumber === 2 ? 4 : levelNumber === 3 ? 5 : 6;
-        gameState.integrity = 3;
+        gameState.maxIntegrity = levelNumber === 4 ? 5 : 3;
+        gameState.integrity = gameState.maxIntegrity;
+        gameState.reconstructionProgress = 0;
         gameState.feedbackTimer = 0;
         generateSignalSequence(Math.min(3 + Math.floor(levelNumber / 2), 5));
 
