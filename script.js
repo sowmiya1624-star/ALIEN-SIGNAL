@@ -9,15 +9,20 @@ const ALIEN_SYMBOLS = [
 ];
 
 const gameState = {
-    screen: 'menu', // 'menu' | 'playing'
+    screen: 'menu', // 'menu' | 'playing' | 'levelComplete'
     currentLevel: 1,
     soundEnabled: true,
     score: 0,
     decodedCount: 0,
+    targetDecoded: 3,
+    phase: 'decode', // 'decode' | 'route'
     signalSequence: [],
     playerProgress: 0,
     signalActive: false,
     signalPacketY: 90,
+    routePacket: { x: canvas.width / 2, y: 170, radius: 11, speedY: 2.0 },
+    staticObstacles: [],
+    keysPressed: {},
     feedbackText: '',
     feedbackColor: '#22d3ee',
     feedbackTimer: 0
@@ -43,6 +48,15 @@ const decoderButtons = ALIEN_SYMBOLS.map((item, idx) => ({
 
 let time = 0;
 
+function generateStaticObstacles() {
+    // Beginner-friendly static interference blocks for Level 1
+    gameState.staticObstacles = [
+        { x: 280, y: 235, w: 120, h: 22 },
+        { x: 560, y: 235, w: 120, h: 22 },
+        { x: 410, y: 315, w: 140, h: 22 }
+    ];
+}
+
 function generateSignalSequence(length = 3) {
     const seq = [];
     for (let i = 0; i < length; i++) {
@@ -50,8 +64,11 @@ function generateSignalSequence(length = 3) {
     }
     gameState.signalSequence = seq;
     gameState.playerProgress = 0;
+    gameState.phase = 'decode';
     gameState.signalActive = true;
     gameState.signalPacketY = 95;
+    gameState.routePacket = { x: canvas.width / 2, y: 175, radius: 11, speedY: 1.9 };
+    generateStaticObstacles();
 }
 
 function setFeedback(text, color) {
@@ -61,22 +78,21 @@ function setFeedback(text, color) {
 }
 
 function handleSymbolInput(symbolIndex) {
-    if (gameState.screen !== 'playing' || !gameState.signalActive) return;
+    if (gameState.screen !== 'playing' || !gameState.signalActive || gameState.phase !== 'decode') return;
 
     const expected = gameState.signalSequence[gameState.playerProgress];
     if (symbolIndex === expected) {
         gameState.playerProgress += 1;
-        setFeedback('LOCKED', '#22d3ee');
+        setFeedback('SYMBOL LOCKED', '#22d3ee');
 
         if (gameState.playerProgress >= gameState.signalSequence.length) {
-            gameState.score += 100 * gameState.currentLevel;
-            gameState.decodedCount += 1;
-            setFeedback('SIGNAL DECODED!', '#4ade80');
-            generateSignalSequence(Math.min(3 + Math.floor(gameState.currentLevel / 2), 5));
+            gameState.phase = 'route';
+            gameState.routePacket = { x: canvas.width / 2, y: 175, radius: 11, speedY: 1.9 };
+            setFeedback('STEP 2: GUIDE SIGNAL TO DISH (← / →)', '#4ade80');
         }
     } else {
         gameState.playerProgress = 0;
-        setFeedback('SIGNAL MISMATCH', '#f87171');
+        setFeedback('SIGNAL MISMATCH — TRY AGAIN', '#f87171');
     }
 }
 
@@ -199,8 +215,54 @@ function drawAlienSignals() {
     ctx.restore();
 }
 
+function updateRoutePhase() {
+    if (gameState.screen !== 'playing' || gameState.phase !== 'route') return;
+
+    const pkt = gameState.routePacket;
+    const moveSpeed = 4.2;
+
+    if (gameState.keysPressed['ArrowLeft'] || gameState.keysPressed['a'] || gameState.keysPressed['A']) {
+        pkt.x -= moveSpeed;
+    }
+    if (gameState.keysPressed['ArrowRight'] || gameState.keysPressed['d'] || gameState.keysPressed['D']) {
+        pkt.x += moveSpeed;
+    }
+
+    pkt.x = Math.max(40, Math.min(canvas.width - 40, pkt.x));
+    pkt.y += pkt.speedY;
+
+    // Check collision with static communication obstacles
+    for (const obs of gameState.staticObstacles) {
+        if (
+            pkt.x + pkt.radius > obs.x &&
+            pkt.x - pkt.radius < obs.x + obs.w &&
+            pkt.y + pkt.radius > obs.y &&
+            pkt.y - pkt.radius < obs.y + obs.h
+        ) {
+            setFeedback('INTERFERENCE HIT! RETRY ROUTING', '#f87171');
+            pkt.x = canvas.width / 2;
+            pkt.y = 175;
+            return;
+        }
+    }
+
+    // Reached communication dish
+    if (pkt.y >= canvas.height - 205) {
+        gameState.score += 150 * gameState.currentLevel;
+        gameState.decodedCount += 1;
+
+        if (gameState.decodedCount >= gameState.targetDecoded) {
+            gameState.screen = 'levelComplete';
+            gameState.signalActive = false;
+        } else {
+            setFeedback('SIGNAL DELIVERED! NEXT TRANSMISSION', '#4ade80');
+            generateSignalSequence(Math.min(3 + Math.floor(gameState.currentLevel / 2), 5));
+        }
+    }
+}
+
 function drawGameplayUI() {
-    if (gameState.screen !== 'playing') return;
+    if (gameState.screen !== 'playing' && gameState.screen !== 'levelComplete') return;
 
     const cx = canvas.width / 2;
 
@@ -217,63 +279,114 @@ function drawGameplayUI() {
     ctx.fillStyle = '#22d3ee';
     ctx.font = 'bold 15px "Segoe UI", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`LEVEL ${gameState.currentLevel}`, 44, 46);
+    ctx.fillText(`LEVEL ${gameState.currentLevel} — ORION RELAY`, 44, 46);
 
     ctx.fillStyle = '#e2e8f0';
     ctx.textAlign = 'center';
-    ctx.fillText(`DECODED: ${gameState.decodedCount}`, cx, 46);
+    ctx.fillText(`SIGNALS: ${gameState.decodedCount} / ${gameState.targetDecoded}`, cx, 46);
 
     ctx.fillStyle = '#a855f7';
     ctx.textAlign = 'right';
     ctx.fillText(`SCORE: ${gameState.score}`, canvas.width - 44, 46);
 
-    // Alien Message Display
+    if (gameState.screen === 'levelComplete') {
+        ctx.fillStyle = 'rgba(3, 6, 18, 0.78)';
+        ctx.fillRect(0, 76, canvas.width, canvas.height - 76);
+
+        ctx.fillStyle = 'rgba(9, 15, 34, 0.95)';
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(cx - 210, 180, 420, 170, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#4ade80';
+        ctx.font = 'bold 26px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`LEVEL ${gameState.currentLevel} COMPLETE!`, cx, 232);
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '16px "Segoe UI", sans-serif';
+        ctx.fillText(`Final Score: ${gameState.score}`, cx, 270);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '14px "Segoe UI", sans-serif';
+        ctx.fillText('Click MAIN MENU below to select another sector.', cx, 310);
+        ctx.restore();
+        return;
+    }
+
+    // Alien Message Display + Signal Clue
     const seqLen = gameState.signalSequence.length;
-    const boxW = Math.max(280, seqLen * 68 + 40);
+    const boxW = Math.max(320, seqLen * 68 + 60);
     ctx.fillStyle = 'rgba(9, 15, 34, 0.9)';
-    ctx.strokeStyle = '#a855f7';
+    ctx.strokeStyle = gameState.phase === 'decode' ? '#a855f7' : '#4ade80';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(cx - boxW / 2, 82, boxW, 74, 10);
+    ctx.roundRect(cx - boxW / 2, 76, boxW, 84, 10);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 11px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('INCOMING ALIEN SIGNAL', cx, 100);
+    const stepLabel = gameState.phase === 'decode'
+        ? 'STEP 1: DECODE ALIEN SIGNAL (CLICK OR PRESS 1-4)'
+        : 'STEP 2: GUIDE SIGNAL TO DISH (← / → OR A / D)';
+    ctx.fillText(stepLabel, cx, 94);
 
     const startX = cx - ((seqLen - 1) * 60) / 2;
     gameState.signalSequence.forEach((symIdx, i) => {
         const sym = ALIEN_SYMBOLS[symIdx];
         const x = startX + i * 60;
-        const y = 132;
+        const y = 122;
         const isDecoded = i < gameState.playerProgress;
 
         ctx.fillStyle = isDecoded ? 'rgba(74, 222, 128, 0.2)' : 'rgba(15, 23, 42, 0.9)';
         ctx.strokeStyle = isDecoded ? '#4ade80' : sym.color;
         ctx.lineWidth = isDecoded ? 2.5 : 1.5;
         ctx.beginPath();
-        ctx.arc(x, y, 20, 0, Math.PI * 2);
+        ctx.arc(x, y, 18, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
         ctx.fillStyle = isDecoded ? '#4ade80' : sym.color;
-        ctx.font = 'bold 20px "Segoe UI", sans-serif';
-        ctx.fillText(sym.symbol, x, y + 7);
+        ctx.font = 'bold 18px "Segoe UI", sans-serif';
+        ctx.fillText(sym.symbol, x, y + 6);
     });
 
-    // Animated incoming signal packet
-    if (gameState.signalActive) {
-        gameState.signalPacketY += 0.9;
-        if (gameState.signalPacketY > canvas.height - 210) {
-            gameState.signalPacketY = 165;
-        }
-        ctx.fillStyle = '#22d3ee';
-        ctx.shadowColor = '#22d3ee';
-        ctx.shadowBlur = 12;
+    // Signal Clue for beginners
+    const clueText = gameState.signalSequence
+        .map((idx) => ALIEN_SYMBOLS[idx].label)
+        .join('  •  ');
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '11px "Segoe UI", sans-serif';
+    ctx.fillText(`CLUE: ${clueText}`, cx, 152);
+
+    // Static communication obstacles
+    for (const obs of gameState.staticObstacles) {
+        ctx.fillStyle = 'rgba(248, 113, 113, 0.22)';
+        ctx.strokeStyle = '#f87171';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(cx, gameState.signalPacketY, 5, 0, Math.PI * 2);
+        ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fca5a5';
+        ctx.font = 'bold 10px "Segoe UI", sans-serif';
+        ctx.fillText('STATIC', obs.x + obs.w / 2, obs.y + 15);
+    }
+
+    // Animated signal packet (Step 2 routing)
+    if (gameState.phase === 'route') {
+        const pkt = gameState.routePacket;
+        ctx.fillStyle = '#4ade80';
+        ctx.shadowColor = '#4ade80';
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(pkt.x, pkt.y, pkt.radius, 0, Math.PI * 2);
         ctx.fill();
         ctx.shadowBlur = 0;
     }
@@ -282,9 +395,9 @@ function drawGameplayUI() {
     if (gameState.feedbackTimer > 0) {
         gameState.feedbackTimer -= 1;
         ctx.fillStyle = gameState.feedbackColor;
-        ctx.font = 'bold 16px "Segoe UI", sans-serif';
+        ctx.font = 'bold 15px "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(gameState.feedbackText, cx, canvas.height - 100);
+        ctx.fillText(gameState.feedbackText, cx, canvas.height - 96);
     }
 
     // Signal Decoding Interface (4 interactive buttons)
@@ -312,6 +425,7 @@ function drawGameplayUI() {
 
 function render() {
     time += 1;
+    updateRoutePhase();
     drawSpaceBackground();
     drawStars();
     drawPlanets();
@@ -341,11 +455,16 @@ function setupControls() {
     });
 
     window.addEventListener('keydown', (e) => {
+        gameState.keysPressed[e.key] = true;
         if (gameState.screen !== 'playing') return;
         const keyNum = Number(e.key);
         if (keyNum >= 1 && keyNum <= 4) {
             handleSymbolInput(keyNum - 1);
         }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        gameState.keysPressed[e.key] = false;
     });
 }
 
